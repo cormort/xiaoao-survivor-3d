@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>笑傲倖存者</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='4' fill='%23b3261e'/><text x='16' y='24' font-size='22' text-anchor='middle' fill='%23f7efdf'>笑</text></svg>">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
+</head>
+<body>
+<canvas id="gl"></canvas><canvas id="ov"></canvas>
+<div id="vig"></div>
+
+<div id="hud" hidden>
+  <div id="xp"><i></i><b></b></div>
+  <div id="tl">
+    <div class="bar" id="hp"><i></i><s></s><span></span></div>
+    <div id="slots"></div>
+  </div>
+  <div id="clock"><b>00:00</b><span></span></div>
+  <div id="tr"><canvas id="map" width="300" height="300"></canvas><div id="coin"></div></div>
+  <div id="bossbar" hidden><b></b><div><i></i></div></div>
+  <div id="combo"></div>
+  <div id="act">
+    <button id="bDash" aria-label="輕功"><i></i><b>輕</b><kbd>空白</kbd></button>
+    <button id="bUlt" aria-label="絕招"><i></i><b>絕</b><kbd>E</kbd></button>
+    <button id="bTalk" aria-label="互動" hidden><b>話</b><kbd>F</kbd></button>
+  </div>
+  <button id="bPause" aria-label="暫停">停</button>
+</div>
+<div id="stick" hidden><i></i></div>
+<div id="banner"></div>
+<div id="cine" hidden><div class="t"></div><div class="b"></div><div class="name"><em></em><b></b><p></p></div></div>
+
+<section id="dlg" hidden><h4></h4><p></p><div class="opts"></div><small>空白鍵／點擊 繼續　Esc 略過</small></section>
+
+<section id="title" class="scr">
+  <div class="left">
+    <div class="logo"><h1>笑傲倖存者</h1><span class="seal">華山</span></div>
+    <p class="sub">十分鐘，三位強敵，一條下山的路。</p>
+    <div id="levels"></div>
+    <div id="heroes"></div>
+    <div id="hinfo"></div>
+    <div class="row"><button class="main" id="go">拔劍</button><button id="bMeta">修練</button><button onclick="location.href='maker.html'">捏人</button></div>
+    <p class="keys"><kbd>WASD</kbd> 走位　<kbd>空白</kbd> 輕功　<kbd>E</kbd> 絕招　<kbd>F</kbd> 互動　招式自動施展</p>
+  </div>
+</section>
+<section id="meta" class="scr dim" hidden></section>
+<section id="lvl" class="scr dim" hidden><h2></h2><div class="cards"></div><div class="row"><button id="reroll"></button></div></section>
+<section id="pause" class="scr dim" hidden></section>
+<section id="end" class="scr dim" hidden></section>
+<div id="load"><b>研墨中</b><div><i></i></div></div>
+<script type="module" src="src/game.js"></script>
+</body>
+</html>
