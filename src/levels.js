@@ -56,14 +56,14 @@ export const LEVELS = {
     day: [[0, '#fff0d2', 2.7, '#d4e6ff', '#7d8a5e', 1.45, '#c3d8d8', 0], [250, '#ffe2b0', 2.7, '#d8dcf0', '#7d7a58', 1.35, '#d8d2b8', 0], [360, '#ffa562', 2.6, '#d3a9b9', '#63504c', 1.15, '#d9987a', .45], [470, '#a5b7ff', 2.1, '#7286cc', '#363d5c', 1.6, '#28325a', 1]],
   },
   hengshan: {
-    name: '衡山城', sub: '金盆洗手之日，嵩山派封了整座城。', intro: '嵩山弟子湧入衡山城', exitName: '城門', exitMsg: '前往西側城門出城', win: '月夜出城', stay: '留在衡山', letter: '搜得五嶽令旗，可回稟師父', endlessMsg: '城中嵩山弟子越聚越多',
+    name: '衡山城', music: 'hengshan', sub: '金盆洗手之日，嵩山派封了整座城。', intro: '嵩山弟子湧入衡山城', exitName: '城門', exitMsg: '前往西側城門出城', win: '月夜出城', stay: '留在衡山', letter: '搜得五嶽令旗，可回稟師父', endlessMsg: '城中嵩山弟子越聚越多',
     hp: 1.12, dmg: 1.05, waves: LEVEL_WAVES.hengshan, bosses: [[180, 'boss_tian'], [360, 'boss_ding'], [540, 'boss_fei']], bossHp: { boss_tian: .24 },
     npcs: { yue_buqun: [71, 71, .3], ning_zhongze: [75, 71, -.3], yue_lingshan: [67, 75, .6], lu_dayou: [54, 81, -2.4] }, chest: [82, 58.5], exit: [28, 73.5],
     grid: hengshanMap, blocks: [[70, 66, 76, 67]], lamps: [[73, 69.4, 2.6], [49, 74, 3], [41, 67, 2.6], [57, 81, 2.6]], stone: '#e6dccb', hills: '#3d4a6a', tint: { brown: '#ffe0a0', green: '#ffd27a' },
     day: [[0, '#ffb070', 2.5, '#c9a5c0', '#6a5548', 1.3, '#c98a78', .55], [150, '#c9a0c0', 2.1, '#8f86c4', '#4a4460', 1.45, '#6a5a86', .85], [270, '#a5b7ff', 2.1, '#7286cc', '#3a3d5c', 1.6, '#26305a', 1], [540, '#b8c4ff', 2.2, '#6a7ac8', '#40365a', 1.6, '#221f48', 1]],
   },
   heimu: {
-    name: '黑木崖', sub: '懸崖之上，千秋萬載，一統江湖。', intro: '日月教眾圍上迎客台', exitName: '下崖', exitMsg: '前往西側棧道下崖', win: '笑傲江湖', stay: '留在黑木崖', letter: '取得黑木令，日月壇守備已亂', endlessMsg: '教眾仍自四面八方而來',
+    name: '黑木崖', music: 'heimu', sub: '懸崖之上，千秋萬載，一統江湖。', intro: '日月教眾圍上迎客台', exitName: '下崖', exitMsg: '前往西側棧道下崖', win: '笑傲江湖', stay: '留在黑木崖', letter: '取得黑木令，日月壇守備已亂', endlessMsg: '教眾仍自四面八方而來',
     hp: 1.25, dmg: 1.2, waves: LEVEL_WAVES.heimu, bosses: [[180, 'boss_shangguan'], [360, 'boss_dongfang'], [540, 'boss_ren']],
     npcs: { yingying: [73, 69, -.2], lu_dayou: [40, 99, .4] }, chest: [52, 100], exit: [22.5, 73.5],
     grid: heimuMap, blocks: [[41, 42, 48, 44]], lamps: [[67, 69, 2], [44, 74, 3], [38, 50, 2], [48, 96, 2]], stone: '#94949f', hills: '#4a3f5c', tint: { brown: '#b98a9a', green: '#e08a8a', gray: '#b0a0c0', archer: '#d0a0b8' },

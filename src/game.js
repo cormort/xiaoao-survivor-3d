@@ -179,7 +179,7 @@ function pickLevel(k) {
 }
 function pickHero(k) { save.hero = k; persist(); fresh(k); const h = HEROES[k], b = save.best[bestKey(k, L.id)]; $('#heroes').replaceChildren(...Object.entries(HEROES).map(([q, v]) => btn(v.name, () => pickHero(q), q === k ? 'on' : ''))); $('#hinfo').replaceChildren(el('b', { textContent: h.title }), el('br'), h.desc, el('br'), el('b', { textContent: '絕招 ' + h.ult }), '　' + h.ultDesc, ...(b?.t ? [el('br'), `最佳 ${fmt(b.t)}，斬敵 ${b.k}${b.win ? '，已通關' : ''}`] : []), ...(view.customHero ? [el('br'), el('b', { textContent: `自創外觀：${view.customHero.name || '無名俠客'}` }), '　', btn('還原原版外觀', () => { view.clearCustomHero(); history.replaceState(null, '', 'index.html'); pickHero(k); })] : [])); }
 function toTitle() { mode = 'title'; show('#end', false); show('#hud', false); show('#title'); pickLevel(L.id); music('calm'); }
-function start() { mode = 'play'; fresh(save.hero); S.p.yaw = Math.PI; S.peace = true; snap = true; show('#title', false); show('#hud'); hudSlots(); music('calm'); talk(STORY[L.id].hero[S.hero], () => { S.peace = false; music('battle'); banner(L.intro); sfx.gong(); }); }
+function start() { mode = 'play'; fresh(save.hero); S.p.yaw = Math.PI; S.peace = true; snap = true; show('#title', false); show('#hud'); hudSlots(); music('calm'); talk(STORY[L.id].hero[S.hero], () => { S.peace = false; music(L.music || 'battle'); banner(L.intro); sfx.gong(); }); }
 $('#go').onclick = () => { unlock(); sfx.click(); start(); }; $('#bMeta').onclick = () => { unlock(); sfx.click(); metaScreen(); };
 
 // ── 主迴圈 ──────────────────────────────────────────────────────────
@@ -194,7 +194,7 @@ function tick(dt) {
   if (running) {
     S.step(dt, input()); drain();
     boss = S.foes.find(e => e.def.boss);
-    if (!cine && !S.peace && mode === 'play') music(boss ? 'boss' : 'battle');
+    if (!cine && !S.peace && mode === 'play') music(boss ? 'boss' : L.music || 'battle');
     if (S.exitOpen && !S.won) { const [x, z] = t2w(...L.exit); if (Math.hypot(S.p.x - x, S.p.z - z) < 2.6) { S.won = true; talk(T.end, () => finish(true)); } }
     if (S.pending > 0 && mode === 'play' && !dlg && !cine) levelUp();
   } else if (mode !== 'title') boss = S.foes.find(e => e.def.boss);

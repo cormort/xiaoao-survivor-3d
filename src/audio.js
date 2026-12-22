@@ -1,5 +1,5 @@
 // 配樂（Gemini 生成的 mp3，曲目間與循環接點皆交叉淡化）＋ WebAudio 合成音效
-const TRACKS = { calm: 'music/calm.mp3', battle: 'music/battle.mp3', boss: 'music/boss.mp3' };
+const TRACKS = { calm: 'music/calm.mp3', battle: 'music/battle.mp3', boss: 'music/boss.mp3', hengshan: 'music/hengshan.mp3', heimu: 'music/heimu.mp3' };
 const FADE = 1.8;
 const readVol = (k, def) => { try { const v = Number(localStorage[k]); return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : def; } catch { return def; } };
 export const vol = { music: readVol('x3d_mv', .55), sfx: readVol('x3d_sv', .7) };

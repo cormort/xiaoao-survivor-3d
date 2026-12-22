@@ -21,11 +21,10 @@ const WEAPONS = {
   greatsword: '重劍', spear: '長槍', staff: '齊眉棍', fan: '折扇', daggers: '雙匕',
 };
 const BLADES = {
-  steel: ['鋼', '#ccdbeb'], jade: ['玉', '#9effc2'], ember: ['赤', '#ffa88f'],
-  gold: ['金', '#ffcc4d'], obsidian: ['玄', '#3d4556'], amethyst: ['紫', '#c090ff'],
+  steel: ['鋼', '#a4b0bd'], jade: ['玉', '#5fa285'], ember: ['赤', '#ad4a38'],
+  gold: ['金', '#c79a45'], obsidian: ['玄', '#3d4556'], amethyst: ['紫', '#7a5fa6'],
 };
-const BASE_BLADES = new Set(['steel', 'jade', 'ember', 'gold']);
-const STRIP = .03, SW = ['steel', 'jade', 'ember', 'gold', 'wood', 'dark', 'custom'];
+const STRIP = .03, SW = ['blade', 'gold', 'wood', 'dark', 'tassel', 'paper']; // 貼圖最下緣的兵器材質：每格橫向沿著兵器、縱向由脊到刃
 const SHAPE = {
   h: ['身高', .6, 1.3], fat: ['胖瘦', .8, 1.5], sh: ['肩寬', .85, 1.25],
   hs: ['頭大小', .8, 1.45], fw: ['臉寬', .85, 1.2], ws: ['兵器', .7, 1.4],
@@ -44,6 +43,7 @@ const $ = s => document.querySelector(s), clamp = (x, a, b) => Math.min(b, Math.
 const hex = c => '#' + c.map(v => Math.round(clamp(v, 0, 1) * 255).toString(16).padStart(2, '0')).join(''), rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
 const handsOf = w => w === 'none' ? [] : (w === 'dual' || w === 'daggers') ? [1, -1] : w === 'bow' ? [1] : [-1];
 const hasBlade = w => w !== 'none' && w !== 'bow';
+const bladeCol = r => r.col.blade || BLADES[r.blade][1];
 
 // 配方可能來自網址或別人的檔案，只收認得的值
 export function clean(o) {
@@ -94,9 +94,25 @@ export function palette(P, r) {
 // 分區重繪貼圖（支援 512 快速預覽 / 1024 全解析，頭、身、兵器色條互不干擾）
 let patchCv;
 function paintBladeStrip(x, S, r) {
-  const c = r.col.blade || BLADES[r.blade]?.[1] || '#ccdbeb';
-  const bx = S + Math.floor(S * 6 / 8), bw = Math.ceil(S / 8), by = Math.floor(S * (1 - STRIP)), bh = S - by;
-  x.fillStyle = c; x.fillRect(bx, by, bw, bh);
+  const W = S / 8, y0 = Math.floor(S * (1 - STRIP)), H = S - y0, blade = rgb(bladeCol(r));
+  const mix = (a, b, k) => hex(a.map((v, i) => v + (b[i] - v) * k)), dk = (c, k) => mix(c, [.05, .05, .09], k), lt = (c, k) => mix(c, [1, 1, .97], k);
+  const slot = (n, stops, more) => { // stops：由脊（0）到刃（1）的顏色
+    const x0 = S + SW.indexOf(n) * W, g = x.createLinearGradient(0, y0 + H * .15, 0, y0 + H * .85);
+    for (const [t, c] of stops) g.addColorStop(t, c);
+    x.fillStyle = g; x.fillRect(x0, y0, W, H); more?.(x0);
+  };
+  const bands = (x0, n, w, c) => { x.fillStyle = c; for (let i = 0; i < n; i++) x.fillRect(x0 + (i + .5 - w / 2) * W / n, y0, W / n * w, H); };
+  slot('blade', [[0, dk(blade, .5)], [.12, dk(blade, .28)], [.5, dk(blade, .06)], [.6, dk(blade, .34)], [.68, lt(blade, .16)], [1, lt(blade, .5)]], x0 => {
+    const g = x.createLinearGradient(x0, 0, x0 + W, 0); // 沿刃身的冷暖反光
+    for (const [t, c] of [[0, 'rgba(10,12,24,.4)'], [.18, 'rgba(10,12,24,0)'], [.3, 'rgba(255,255,255,.3)'], [.4, 'rgba(255,255,255,0)'], [.62, 'rgba(10,12,24,.22)'], [.76, 'rgba(255,255,255,.24)'], [.88, 'rgba(255,255,255,0)']]) g.addColorStop(t, c);
+    x.fillStyle = g; x.fillRect(x0, y0, W, H);
+  });
+  const gold = [.72, .52, .22], wood = [.36, .2, .11], dark = [.17, .13, .15], red = [.6, .13, .1], paper = [.9, .85, .74];
+  slot('gold', [[0, dk(gold, .45)], [.6, hex(gold)], [1, lt(gold, .45)]]);
+  slot('wood', [[0, dk(wood, .35)], [.6, hex(wood)], [1, lt(wood, .18)]], x0 => bands(x0, 5, .06, 'rgba(20,10,6,.45)'));
+  slot('dark', [[0, dk(dark, .4)], [1, lt(dark, .14)]], x0 => bands(x0, 6, .35, 'rgba(150,120,90,.4)')); // 柄上纏繩
+  slot('tassel', [[0, dk(red, .5)], [1, lt(red, .12)]], x0 => bands(x0, 4, .3, 'rgba(40,0,0,.3)'));
+  slot('paper', [[0, mix(paper, blade, .12)], [.72, mix(paper, blade, .3)], [.76, dk(blade, .15)], [1, hex(blade)]], x0 => bands(x0, 7, .1, 'rgba(60,36,20,.55)')); // 扇面、扇骨
 }
 function paintRegion(P, r, cv, S, dirty) {
   const pal = palette(P, r), h = P[r.head], b = P[r.body], maxRow = Math.floor(S * (1 - STRIP));
@@ -155,68 +171,68 @@ function paintRegion(P, r, cv, S, dirty) {
 }
 
 // ── 兵器：程序幾何生成，單位為身高 2，ws 控制縮放 ──
-function weapon(kind, bladeSlot, g, side, ws = 1) {
-  const V = [], F = [], C = [];
+function weapon(kind, g, ws = 1) {
+  const V = [], F = [], C = [], Q = []; // Q：每個頂點在材質格裡的位置 [沿長度, 由脊到刃]
   const quad = (n, m, seg, c) => { for (let i = 0; i < seg; i++) { const j = (i + 1) % seg; F.push([n + i, n + j, m + j], [n + i, m + j, m + i]); C.push(c, c); } };
   const fan = (ids, c) => { for (let i = 1; i + 1 < ids.length; i++) { F.push([ids[0], ids[i], ids[i + 1]]); C.push(c); } };
   const rod = (r, z0, z1, c, flat = 1, seg = 6, r1 = r) => {
     const n = V.length;
-    for (const [z, q] of [[z0, r], [z1, r1]]) for (let i = 0; i < seg; i++) { const a = i / seg * Math.PI * 2; V.push([Math.cos(a) * q, Math.sin(a) * q * flat, z]); }
+    for (const [z, q] of [[z0, r], [z1, r1]]) for (let i = 0; i < seg; i++) { const a = i / seg * Math.PI * 2; V.push([Math.cos(a) * q, Math.sin(a) * q * flat, z]); Q.push([z === z0 ? 0 : 1, Math.abs(Math.cos(a))]); }
     quad(n, n + seg, seg, c); fan([...Array(seg).keys()].map(i => n + i), c); fan([...Array(seg).keys()].map(i => n + seg + i), c);
   };
   if (kind === 'bow') {
     const [, , , dx, dy, nx, ny] = g, ux = nx * .3 - dx * .95, uy = ny * .3 - dy * .95;
     const q = [...Array(9)].map((_, i) => { const a = -1.35 + i * .3375, k = (1 - Math.cos(a)) * .22; return [ux * k, uy * k, -Math.sin(a) * .62]; });
-    const seg = (a, b, w, h, c) => { const n = V.length; for (const p of [a, b]) for (const [s, t] of [[-w, 0], [w, 0], [0, -h]]) V.push([p[0] + nx * s + ux * t, p[1] + ny * s + uy * t, p[2]]); quad(n, n + 3, 3, c); };
-    for (let i = 0; i < 8; i++) seg(q[i], q[i + 1], .016, .03, 'wood'); seg(q[0], q[8], .005, .008, 'steel');
+    const seg = (a, b, w, h, c) => { const n = V.length; for (const p of [a, b]) for (const [s, t] of [[-w, 0], [w, 0], [0, -h]]) { V.push([p[0] + nx * s + ux * t, p[1] + ny * s + uy * t, p[2]]); Q.push([p === a ? 0 : 1, s ? 1 : 0]); } quad(n, n + 3, 3, c); };
+    for (let i = 0; i < 8; i++) seg(q[i], q[i + 1], .016, .03, 'wood'); seg(q[0], q[8], .005, .008, 'paper');
   } else if (kind === 'spear') {
     rod(.016, -.62, 1.06, 'wood', 1, 6);
     rod(.021, -.62, -.69, 'gold', 1, 6);
     rod(.024, 1.02, 1.09, 'gold', 1, 6);
-    rod(.048, .93, 1.05, 'ember', 1, 6, .02);
-    rod(.038, 1.09, 1.24, bladeSlot, .28, 4, .052);
-    rod(.052, 1.24, 1.52, bladeSlot, .28, 4, .003);
+    rod(.048, .93, 1.05, 'tassel', 1, 6, .02);
+    rod(.038, 1.09, 1.24, 'blade', .28, 4, .052);
+    rod(.052, 1.24, 1.52, 'blade', .28, 4, .003);
   } else if (kind === 'staff') {
     rod(.022, -.68, 1.15, 'wood', 1, 8);
-    rod(.026, 1.0, 1.18, bladeSlot, 1, 8);
-    rod(.026, -.54, -.71, bladeSlot, 1, 8);
+    rod(.026, 1.0, 1.18, 'blade', 1, 8);
+    rod(.026, -.54, -.71, 'blade', 1, 8);
     rod(.025, .16, .22, 'gold', 1, 8);
   } else if (kind === 'fan') {
     rod(.016, -.03, .035, 'gold', 1, 6);
     const N = 7, rIn = .17, rOut = .46, span = .98;
     const baseIdx = V.length;
-    V.push([0, 0, .01]);
+    V.push([0, 0, .01]); Q.push([0, 0]);
     for (let i = 0; i <= N; i++) {
       const a = -span + (i / N) * span * 2, flip = (i % 2 ? 1 : -1) * .011;
-      V.push([flip * .4, Math.sin(a) * rIn, .01 + Math.cos(a) * rIn]);
-      V.push([flip, Math.sin(a) * rOut, .01 + Math.cos(a) * rOut]);
+      V.push([flip * .4, Math.sin(a) * rIn, .01 + Math.cos(a) * rIn]); Q.push([i / N, 0]);
+      V.push([flip, Math.sin(a) * rOut, .01 + Math.cos(a) * rOut]); Q.push([i / N, 1]);
     }
     for (let i = 0; i < N; i++) {
       const i0 = baseIdx + 1 + i * 2, i1 = i0 + 2;
       F.push([baseIdx, i0, i1]); C.push(i === 0 || i === N - 1 ? 'dark' : 'wood');
-      F.push([i0, i0 + 1, i1 + 1], [i0, i1 + 1, i1]); C.push(bladeSlot, bladeSlot);
+      F.push([i0, i0 + 1, i1 + 1], [i0, i1 + 1, i1]); C.push('paper', 'paper');
     }
   } else if (kind === 'greatsword') {
     rod(.022, -.20, .07, 'dark'); rod(.032, -.20, -.25, 'gold'); rod(.088, .07, .11, 'gold', .42, 8);
-    rod(.068, .11, 1.04, bladeSlot, .24, 4); rod(.068, 1.04, 1.24, bladeSlot, .24, 4, .004);
+    rod(.068, .11, 1.04, 'blade', .24, 4); rod(.068, 1.04, 1.24, 'blade', .24, 4, .004);
   } else if (kind === 'daggers') {
     rod(.016, -.10, .06, 'dark'); rod(.023, -.10, -.13, 'gold'); rod(.044, .06, .085, 'gold', .45, 6);
-    rod(.028, .085, .36, bladeSlot, .26, 4); rod(.028, .36, .48, bladeSlot, .26, 4, .002);
+    rod(.028, .085, .36, 'blade', .26, 4); rod(.028, .36, .48, 'blade', .26, 4, .002);
   } else {
     const L = kind === 'dual' ? .62 : .95;
     rod(.018, -.13, .07, 'dark'); rod(.026, -.13, -.165, 'gold'); rod(.06, .07, .095, 'gold', .45, 8);
     if (kind === 'blade') {
-      const o = [[-.03, .09], [-.035, .5], [-.01, .8], [.10, L + .1], [.13, .75], [.125, .45], [.05, .09]], n = V.length;
-      for (const s of [-1, 1]) for (const [a, z] of o) V.push([s * .012, -a, z]);
-      const ids = o.map((_, i) => n + i); fan(ids, bladeSlot); fan(ids.map(i => i + 7), bladeSlot); quad(n, n + 7, 7, bladeSlot);
+      const o = [[-.03, .09], [-.035, .5], [-.02, .78], [.055, L + .12], [.09, .78], [.075, .45], [.035, .09]], n = V.length; // 前三點是刀背，後四點是刃
+      for (const s of [-1, 1]) o.forEach(([a, z], i) => { V.push([s * .012, -a, z]); Q.push([z / (L + .12), i < 3 ? 0 : 1]); });
+      const ids = o.map((_, i) => n + i); fan(ids, 'blade'); fan(ids.map(i => i + 7), 'blade'); quad(n, n + 7, 7, 'blade');
     } else {
-      rod(.034, .095, L, bladeSlot, .22, 4); rod(.034, L, L + .12, bladeSlot, .22, 4, .002);
+      rod(.034, .095, L, 'blade', .22, 4); rod(.034, L, L + .12, 'blade', .22, 4, .002);
     }
   }
   const pos = [], uv = [], nor = [], zOff = kind === 'bow' ? .045 : .066;
   const va = new THREE.Vector3(), vb = new THREE.Vector3(), vc = new THREE.Vector3();
   F.forEach((t, i) => {
-    const u = (SW.indexOf(C[i]) + .5) / 8;
+    const u = SW.indexOf(C[i]);
     for (const T of [t, [t[0], t[2], t[1]]]) {
       va.set(V[T[0]][0], V[T[0]][1], V[T[0]][2]); vb.set(V[T[1]][0], V[T[1]][1], V[T[1]][2]); vc.set(V[T[2]][0], V[T[2]][1], V[T[2]][2]);
       vb.sub(va).cross(vc.sub(va)).normalize();
@@ -224,7 +240,7 @@ function weapon(kind, bladeSlot, g, side, ws = 1) {
         nor.push(vb.x, vb.y, vb.z);
         const p = V[v];
         pos.push(p[0] * ws + g[0], p[1] * ws + g[1], p[2] * ws + g[2] - zOff);
-        uv.push(u, 1 - STRIP * .35);
+        uv.push((u + .06 + Q[v][0] * .88) / 8, 1 - STRIP * (.85 - .7 * Q[v][1]));
       }
     }
   });
@@ -269,8 +285,7 @@ function computeNormals(pos, index, smoothVerts, smoothIdxLen, weld, out) {
 export function assemble(P, r, reuse = null) {
   const B = P[r.body], H = P[r.head], b = B.body, h = H.head, bn = B.ex.neck, hn = H.ex.neck, [sx, sy, ex, ey, az] = B.ex.joint;
   const hands = handsOf(r.weapon), ws = r.ws ?? 1;
-  const bladeSlot = r.col?.blade || !BASE_BLADES.has(r.blade) ? 'custom' : r.blade;
-  const topoKey = `${r.head}|${r.body}|${r.weapon}|${bladeSlot}`;
+  const topoKey = `${r.head}|${r.body}|${r.weapon}`;
   const wide = y => { const w = 1 - ss(bn[1] - .16, bn[1] - .03, y); return [1 + (r.fat - 1) * w, (1 + (r.fat - 1) * w) * (1 + (r.sh - 1) * ss(1, 1.35, y) * w)]; };
   const dx = sx * (wide(Math.min(sy, bn[1] - .16))[1] - 1), L = Math.hypot(ex - sx, ey - sy), ax0 = (ex - sx) / L, ax1 = (ey - sy) / L;
   const bVerts = b.pos.length / 3, hVerts = h.pos.length / 3, smoothVerts = bVerts + hVerts, smoothIdxLen = b.index.length + h.index.length;
@@ -278,7 +293,7 @@ export function assemble(P, r, reuse = null) {
   const weaps = hands.map(s => {
     const g = B.ex.grip.slice(s > 0 ? 0 : 7, s > 0 ? 7 : 14);
     g[0] += s * dx;
-    return weapon(r.weapon, bladeSlot, g, s, ws);
+    return weapon(r.weapon, g, ws);
   });
   let wVerts = 0; for (const w of weaps) wVerts += w.pos.length / 3;
   const totalVerts = smoothVerts + wVerts;
@@ -366,7 +381,7 @@ async function main() {
   const P = {}, inflight = {}, missing = new Set(), pics = {}, loader = new GLTFLoader(), allNames = Object.keys(NAMES);
   const say = t => $('#msg').textContent = t;
 
-  let r; try { r = clean(JSON.parse(decodeURIComponent(location.hash.slice(1)))); } catch { r = fresh(); }
+  let r; try { r = clean(JSON.parse(decodeURIComponent(location.hash.slice(1)))); } catch { try { r = clean(JSON.parse(localStorage.x3d_draft)); } catch { r = fresh(); } } // 網址沒帶配方就接著上次捏的
   function loadPart(n) {
     if (P[n]) return Promise.resolve(P[n]);
     if (missing.has(n)) return Promise.resolve(null);
@@ -376,7 +391,7 @@ async function main() {
       g.scene.traverse(o => {
         if (!o.isMesh) return;
         const a = o.geometry.attributes; p.ex = o.userData; p.img = o.material.map.image;
-        p[o.name] = { pos: a.position.array, uv: a.uv.array, bend: a._bend.array, soft: a._soft.array, fist: a._fist?.array, index: o.geometry.index.array };
+        p[o.name] = { nor: a.normal.array, pos: a.position.array, uv: a.uv.array, bend: a._bend.array, soft: a._soft.array, fist: a._fist?.array, index: o.geometry.index.array };
       });
       delete inflight[n]; return p;
     }).catch(() => { missing.add(n); delete inflight[n]; return null; });
@@ -419,22 +434,23 @@ async function main() {
   thumbScene.background = new THREE.Color('#252936');
   const tSun = new THREE.DirectionalLight('#fff', 2.1); tSun.position.set(2, 4, 3.5);
   thumbScene.add(tSun, new THREE.HemisphereLight('#dfeaff', '#8a7a62', 1.4));
-  const thumbRT = new THREE.WebGLRenderTarget(TS, TS), thumbBuf = new Uint8Array(TS * TS * 4);
+  const thumbRT = new THREE.WebGLRenderTarget(TS, TS, { samples: 4 }), thumbBuf = new Uint8Array(TS * TS * 4);
   const thumbCv = document.createElement('canvas'); thumbCv.width = thumbCv.height = TS;
   const thumbCtx = thumbCv.getContext('2d'), thumbImg = thumbCtx.createImageData(TS, TS);
   function renderThumb(n, part) {
-    const q = P[n][part], g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(q.pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(q.uv, 2));
-    g.setIndex(new THREE.BufferAttribute(q.index, 1)); g.computeVertexNormals();
     const t = new THREE.Texture(P[n].img); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true;
-    const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: t })), y = part === 'head' ? P[n].ex.neck[1] + .12 : 1.02;
+    const m = new THREE.Group(), mt = new THREE.MeshLambertMaterial({ map: t }), y = part === 'head' ? P[n].ex.neck[1] + .1 : 1.02;
+    for (const q of part === 'head' ? [P[n].head, P[n].body] : [P[n].body]) { // 頭像連自己的身體一起拍成半身，才不會露出脖子斷面
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(q.pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(q.nor, 3));
+      g.setAttribute('uv', new THREE.BufferAttribute(q.uv, 2)); g.setIndex(new THREE.BufferAttribute(q.index, 1)); m.add(new THREE.Mesh(g, mt));
+    }
     thumbCam.position.set(part === 'head' ? .45 : .9, y + .1, part === 'head' ? 1.65 : 5.6); thumbCam.lookAt(0, y, 0);
     thumbScene.add(m);
     const prevTM = renderer.toneMapping; renderer.toneMapping = THREE.NoToneMapping;
     renderer.setRenderTarget(thumbRT); renderer.render(thumbScene, thumbCam);
     renderer.readRenderTargetPixels(thumbRT, 0, 0, TS, TS, thumbBuf);
     renderer.setRenderTarget(null); renderer.toneMapping = prevTM;
-    thumbScene.remove(m); g.dispose(); t.dispose(); m.material.dispose();
+    thumbScene.remove(m); m.children.forEach(o => o.geometry.dispose()); t.dispose(); mt.dispose();
     const dst = thumbImg.data;
     for (let row = 0; row < TS; row++) {
       const srcRow = (TS - 1 - row) * TS * 4, dstRow = row * TS * 4;
@@ -455,7 +471,7 @@ async function main() {
   let isPreviewTex = false;
   const headKey = () => JSON.stringify([r.head, r.col.hair, r.col.skin, ...Object.entries(r.col).filter(([k]) => k.startsWith('acc')).sort()]);
   const bodyKey = () => JSON.stringify([r.body, r.col.skin, ...Object.entries(r.col).filter(([k]) => k.startsWith('cloth')).sort()]);
-  const bladeKey = () => (r.col.blade || BLADES[r.blade]?.[1] || '');
+  const bladeKey = () => bladeCol(r);
   function paintTex(fast = false) {
     const st = fast ? texState.fast : texState.full, targetCv = fast ? prevCv : cv, targetMap = fast ? prevMap : map, S = fast ? 512 : 1024;
     const hk = headKey(), bk = bodyKey(), wk = bladeKey();
@@ -483,9 +499,6 @@ async function main() {
     }
     if (mode === 'color' && body && cur) {
       paintTex(fastTex);
-      const wantCustom = !!(r.col.blade || !BASE_BLADES.has(r.blade));
-      const curCustom = cur.topoKey?.endsWith('|custom');
-      if (hasBlade(r.weapon) && wantCustom !== curCustom) return rebuild('full', fastTex);
       syncHash(); return;
     }
     paintTex(fastTex);
@@ -532,6 +545,7 @@ async function main() {
 
   // ── 歷史（Undo / Redo）──
   const hist = []; let histIdx = -1;
+  const saveDraft = () => { try { localStorage.x3d_draft = JSON.stringify(r); } catch {} };
   function updateHistBtns() { $('#undo').disabled = histIdx <= 0; $('#redo').disabled = histIdx >= hist.length - 1; }
   function pushHist() {
     const snap = JSON.stringify(r);
@@ -539,18 +553,19 @@ async function main() {
     hist.splice(histIdx + 1); hist.push(snap);
     if (hist.length > 50) hist.shift();
     histIdx = hist.length - 1; updateHistBtns();
+    if (histIdx) saveDraft(); // 只是打開別人的連結，不蓋掉自己的草稿
   }
   async function jumpHist(dir) {
     const next = histIdx + dir; if (next < 0 || next >= hist.length) return;
     histIdx = next; updateHistBtns();
     const target = clean(JSON.parse(hist[histIdx]));
     await Promise.all([loadPart(target.head), loadPart(target.body)]);
-    r = target; rebuild('full'); syncUI();
+    r = target; rebuild('full'); syncUI(); saveDraft();
   }
   $('#undo').onclick = () => jumpHist(-1);
   $('#redo').onclick = () => jumpHist(1);
   addEventListener('keydown', e => {
-    if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+    if (e.target.id === 'name') return; // 打字時留給瀏覽器自己的復原
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); jumpHist(e.shiftKey ? 1 : -1); }
     else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); jumpHist(1); }
   });
@@ -677,7 +692,7 @@ async function main() {
   function syncBladeBtns() {
     const custom = !!r.col.blade;
     for (const [k, b] of Object.entries(bladeBtns)) b.setAttribute('aria-pressed', !custom && r.blade === k);
-    bladeColorInput.value = r.col.blade || BLADES[r.blade]?.[1] || '#ccdbeb';
+    bladeColorInput.value = bladeCol(r);
   }
   function syncUI() {
     $('#name').value = r.name;
@@ -690,9 +705,9 @@ async function main() {
   }
 
   // ── 角色名錄（localStorage 衣櫃）──
-  const WKEY = 'x3d_wardrobe';
+  const WKEY = 'x3d_wardrobe', WMAX = 16;
   function readWardrobe() { try { const a = JSON.parse(localStorage[WKEY] || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } }
-  function writeWardrobe(a) { try { localStorage[WKEY] = JSON.stringify(a.slice(0, 16)); } catch { say('本地儲存空間不足，請先刪除舊名錄。'); } }
+  function writeWardrobe(a) { try { localStorage[WKEY] = JSON.stringify(a); return true; } catch { say('瀏覽器空間不足，沒有存進去，請先移除舊名錄。'); return false; } }
   function snapThumb() {
     renderFrame(0);
     const s = 128, tc = document.createElement('canvas'); tc.width = tc.height = s;
@@ -721,14 +736,17 @@ async function main() {
   }
   $('#saveSlot').onclick = () => {
     const list = readWardrobe(), nm = (r.name || `${NAMES[r.head]}`).slice(0, 24);
+    if (list.length >= WMAX) return say(`名錄已滿 ${WMAX} 人，請先移除一位再收入。`);
     const entry = { id: Date.now().toString(36), name: nm, recipe: clean(r), thumb: snapThumb() };
-    list.unshift(entry); writeWardrobe(list); renderWardrobe();
+    list.unshift(entry); if (!writeWardrobe(list)) return;
+    renderWardrobe();
     say(`已將「${nm}」收入名錄。`);
   };
   renderWardrobe();
 
   // ── 控制項事件 ──
   $('#name').oninput = e => { r.name = e.target.value.slice(0, 24); if (cur) cur.extras.recipe.name = r.name; syncHash(); };
+  $('#name').onchange = () => pushHist();
   $('#share').onclick = async () => {
     syncHash();
     try { await navigator.clipboard.writeText(location.href); say('已複製配方連結，貼給朋友即可打開同一人物。'); }
@@ -782,11 +800,17 @@ async function main() {
   addEventListener('drop', async e => { e.preventDefault(); dragDepth = 0; $('#dropHint').hidden = true; await openGlbFile(e.dataTransfer?.files?.[0]); });
 
   $('#slot').replaceChildren(...SLOTS.map(k => new Option(SLOT_LABEL(k), k)));
+  const stash = async () => (await caches.open('x3d-try')).put('try.glb', new Response(await file()));
+  $('#back').onclick = async e => { // 捏過的人直接當主角帶回去；沒動過就單純回遊戲
+    if (!globalThis.caches || JSON.stringify(r) === JSON.stringify(fresh())) return;
+    e.preventDefault();
+    try { await stash(); location.href = 'index.html?try=hero'; } catch { say('暫存失敗，請先輸出模型。'); }
+  };
   $('#try').onclick = async () => {
     if (!globalThis.caches) return say('此環境不支援暫存預覽，請先輸出模型。');
     const w = open('', '_blank');
     try {
-      await (await caches.open('x3d-try')).put('try.glb', new Response(await file()));
+      await stash();
       const u = 'index.html?try=' + $('#slot').value;
       if (w) w.location = new URL(u, location.href); else location.href = u;
     } catch { w?.close(); say('暫存失敗，請先輸出模型。'); }
