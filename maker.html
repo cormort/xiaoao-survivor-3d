@@ -1,144 +1,127 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
-<meta charset="UTF-8">
+<meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>捏人｜笑傲倖存者</title>
-<link rel="icon" href="data:,">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='5' fill='%23b3261e'/><text x='16' y='23' font-size='19' text-anchor='middle' fill='%23f7efdf'>笑</text></svg>">
 <link rel="stylesheet" href="style.css">
+<link rel="preload" as="image" href="parts/heads.webp?v=1">
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
 <style>
+:root { --sheet: #efe5cf; --sheet2: #e2d5b8; --brush: #2a2119; --faint: #75644c; --line: rgba(110, 84, 44, .38); --zhu: #a32a20; --panel: 440px; }
 canvas#gl { inset: 0 auto auto 0; width: auto; height: auto; cursor: grab; touch-action: none; }
 canvas#gl:active { cursor: grabbing; }
-#panel { position: fixed; inset: 0 0 0 auto; width: 416px; padding: 16px 20px 28px; overflow-y: auto; touch-action: pan-y; background: #1b1c25; border-left: 1px solid rgba(220, 180, 105, .35); }
-.top { display: flex; align-items: center; gap: 6px; }
-.top h1 { font-size: 32px; margin-right: auto; }
-.top a.b, .top button { padding: .28em .65em; font-size: 14px; line-height: 1.4; text-decoration: none; color: var(--paper); background: rgba(20, 20, 26, .72); border: 1px solid rgba(220, 180, 105, .45); border-radius: 3px; }
-.top a.b:hover { background: rgba(60, 48, 34, .9); border-color: var(--gold); }
-#panel h2 { font: 19px/1.3 var(--font); color: var(--gold); margin: 20px 0 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.name-row { display: flex; gap: 6px; margin-top: 10px; }
-#name { flex: 1; min-width: 0; font: 18px/1.4 var(--font); color: var(--paper); background: #12131a; border: 1px solid rgba(220, 180, 105, .45); border-radius: 3px; padding: .3em .6em; user-select: text; -webkit-user-select: text; }
-#share { padding: .3em .75em; font-size: 14px; white-space: nowrap; }
-.tabs { display: flex; gap: 5px; margin-bottom: 8px; flex-wrap: wrap; align-items: center; }
-.tabs button { padding: .18em .65em; font-size: 13px; border-color: rgba(220, 180, 105, .3); }
-.tabs button[aria-pressed=true] { background: #2c3c5e; border-color: #9cc3f0; }
-.sync-lbl { margin-left: auto; font-size: 13px; color: var(--mute); display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
-.sync-lbl input { accent-color: var(--gold); }
-.grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-.grid button { padding: 0 0 4px; font-size: 13px; line-height: 1.35; overflow: hidden; display: flex; flex-direction: column; align-items: stretch; }
-.grid img { display: block; width: 100%; aspect-ratio: 1; background: #252834; object-fit: cover; }
-.grid button.pending { opacity: .6; }
-.grid button.pending img { opacity: .25; }
-.opts { display: flex; flex-wrap: wrap; gap: 7px; }
-.opts button { padding: .28em .82em; font-size: 15px; }
-#blade { margin-top: 8px; align-items: center; }
-#blade button { border-bottom: 3px solid var(--c); }
-#blade .blade-custom { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; color: var(--mute); border: 1px solid rgba(220, 180, 105, .4); border-radius: 3px; padding: 2px 7px 2px 4px; cursor: pointer; }
-#blade .blade-custom input { width: 22px; height: 22px; border: 0; padding: 0; background: none; cursor: pointer; }
-#panel button[aria-pressed=true], #moves button[aria-pressed=true], #stageTools button[aria-pressed=true] { background: #7c2a24; border-color: #f0b89c; }
-.tabs button[aria-pressed=true] { background: #2c3c5e; border-color: #9cc3f0; }
-#shape { display: grid; gap: 6px; }
-#shape label { display: grid; grid-template-columns: 3.6em 1fr 3.2em; gap: 10px; align-items: center; font-size: 15px; }
-#shape input { width: 100%; accent-color: var(--gold); touch-action: pan-y; }
-#shape output { text-align: right; font-variant-numeric: tabular-nums; font-size: 14px; color: var(--mute); }
-#cols { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px 8px; }
-.col-cell { position: relative; display: grid; justify-items: center; gap: 3px; font-size: 13px; }
-.col-cell input { width: 100%; height: 36px; padding: 0; border: 1px solid rgba(241, 232, 214, .35); border-radius: 3px; background: none; cursor: pointer; }
-.col-cell.active input { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold); }
-.col-cell .rst { position: absolute; top: -6px; right: -4px; width: 18px; height: 18px; padding: 0; font-size: 11px; line-height: 16px; border-radius: 50%; background: #14141a; border-color: rgba(220, 180, 105, .6); }
-#swatches { margin-top: 10px; padding: 8px 10px; background: rgba(12, 13, 20, .65); border: 1px solid rgba(220, 180, 105, .25); border-radius: 3px; }
-#swatches .sw-head { font-size: 12px; color: var(--mute); margin-bottom: 6px; display: flex; justify-content: space-between; }
-#swatches .sw-row { display: flex; flex-wrap: wrap; gap: 6px; }
-#swatches .sw { width: 26px; height: 26px; padding: 0; border-radius: 3px; border: 1px solid rgba(241, 232, 214, .4); }
-#swatches .sw:hover { transform: scale(1.12); border-color: #fff; }
-#wardrobe-bar { display: flex; gap: 6px; align-items: center; }
-#wardrobe-bar button { padding: .2em .7em; font-size: 13px; }
-#wardrobe { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.w-empty { grid-column: 1 / -1; font-size: 13px; color: var(--mute); padding: 6px 0; }
-.w-card { position: relative; display: flex; flex-direction: column; border: 1px solid rgba(220, 180, 105, .35); border-radius: 3px; background: #13141c; overflow: hidden; }
-.w-card button.w-use { padding: 0 0 4px; border: 0; background: none; font-size: 13px; line-height: 1.3; }
-.w-card img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; background: #222531; }
-.w-card button.w-del { position: absolute; top: 3px; right: 3px; width: 20px; height: 20px; padding: 0; font-size: 12px; line-height: 18px; background: rgba(20, 20, 26, .82); border-color: rgba(220, 180, 105, .45); }
-#moves { position: fixed; left: 20px; bottom: 20px; display: flex; gap: 8px; flex-wrap: wrap; }
-#moves button, #stageTools button { padding: .3em .9em; font-size: 15px; }
-#stageTools { position: fixed; left: 20px; top: 18px; display: flex; gap: 8px; flex-wrap: wrap; }
-#out { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 22px; }
-#out .main { font-size: 20px; padding: .4em; grid-column: 1 / -1; }
-#out label.b { text-align: center; border: 1px solid rgba(220, 180, 105, .45); border-radius: 3px; padding: .45em; cursor: pointer; background: rgba(20, 20, 26, .72); }
-#out label.b:hover, #out label.b:focus-within { border-color: var(--gold); background: rgba(60, 48, 34, .9); }
-#out input[type=file] { position: absolute; opacity: 0; width: 1px; height: 1px; }
-#trial { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
-#trial select { flex: 1; min-width: 0; font: inherit; color: var(--paper); background: #12131a; border: 1px solid rgba(220, 180, 105, .45); border-radius: 3px; padding: .45em; }
-#trial button { padding: .45em .9em; white-space: nowrap; }
-#msg { min-height: 1.6em; margin-top: 10px; color: var(--mute); font-size: 14px; }
+
+/* 舞台上的操作 */
+#back { position: fixed; left: 20px; top: 18px; color: var(--paper); text-decoration: none; font-size: 17px; padding: .25em .9em; background: rgba(20, 20, 26, .5); border-radius: 3px; }
+#back:hover, #back:focus-visible { background: var(--red); outline: none; }
+#stage { position: fixed; left: 0; right: var(--panel); bottom: 20px; display: flex; justify-content: center; gap: 14px; flex-wrap: wrap; pointer-events: none; }
+#stage div { display: flex; pointer-events: auto; background: rgba(20, 20, 26, .58); border-radius: 4px; overflow: hidden; }
+#stage button { border: 0; border-radius: 0; background: none; padding: .42em .95em; font-size: 16px; }
+#stage button:hover, #stage button:focus-visible { background: rgba(241, 232, 214, .16); }
+#stage button[aria-pressed=true] { background: rgba(241, 232, 214, .9); color: var(--brush); }
+
+/* 名冊：右側的宣紙，書籤掛在左緣 */
+#panel { position: fixed; inset: 0 0 0 auto; width: var(--panel); display: flex; flex-direction: column; color: var(--brush); background: linear-gradient(90deg, #cdbd98, var(--sheet) 26px); box-shadow: -10px 0 34px rgba(10, 10, 20, .4); }
+#panel button, #panel .b { color: var(--brush); background: none; border: 1px solid var(--line); border-radius: 3px; font-size: 16px; line-height: 1.4; padding: .34em .85em; }
+#panel button:hover:not(:disabled), #panel .b:hover { background: rgba(255, 252, 240, .7); border-color: var(--faint); }
+#panel button:focus-visible, #panel .b:focus-within, #panel input:focus-visible, #panel select:focus-visible { outline: 2px solid var(--zhu); outline-offset: 1px; }
+#tabs { position: absolute; right: 100%; top: 92px; display: grid; gap: 7px; }
+#panel #tabs button { writing-mode: vertical-rl; letter-spacing: .12em; font-size: 18px; line-height: 1; padding: .8em .52em; border: 0; border-radius: 5px 0 0 5px; background: #a9946a; color: #2f2416; box-shadow: -3px 2px 8px rgba(10, 10, 20, .28); }
+#panel #tabs button:hover { background: #c3b08a; }
+#panel #tabs button[aria-selected=true] { background: #cdbd98; color: var(--zhu); padding-left: .72em; }
+
+.top { display: flex; align-items: flex-end; gap: 7px; padding: 20px 24px 12px 30px; }
+#name { flex: 1; min-width: 0; font: 32px/1.25 var(--font); color: var(--brush); background: none; border: 0; border-bottom: 1.5px solid var(--faint); border-radius: 0; padding: 0 2px 2px; user-select: text; -webkit-user-select: text; }
+#name::placeholder { color: #9d8a69; } #panel #name:focus-visible { outline: none; border-color: var(--zhu); }
+#panel .top button { white-space: nowrap; }
+.pane { flex: 1; min-height: 0; overflow-y: auto; touch-action: pan-y; padding: 6px 24px 20px 30px; scrollbar-width: thin; scrollbar-color: #b09c73 transparent; }
+.pane h2 { font: 19px/1.3 var(--font); margin: 20px 0 8px; } .pane h2:first-child { margin-top: 4px; }
+#partFilter { display: flex; align-items: center; gap: 4px; padding: 0 24px 8px 30px; }
+#panel #partFilter button { border-color: transparent; padding: .15em .7em; } #panel #partFilter button[aria-pressed=true] { background: var(--sheet2); border-color: var(--line); }
+#partFilter label { margin-left: auto; font-size: 15px; display: flex; align-items: center; gap: 6px; cursor: pointer; }
+#panel input[type=checkbox] { accent-color: var(--zhu); width: 16px; height: 16px; }
+
+/* 縮圖格：圖在 parts/*.webp，一列排開，用 --i 取第幾格 */
+.grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px 8px; }
+#panel .grid button { padding: 0 0 3px; font-size: 15px; line-height: 1.45; border-color: transparent; background: rgba(196, 178, 138, .32); white-space: nowrap; overflow: hidden; }
+#panel .grid button:hover { background: rgba(255, 252, 240, .85); }
+.grid i { display: block; aspect-ratio: 1; background: var(--src) calc(var(--i) * 100% / (var(--n) - 1)) 0 / calc(var(--n) * 100%) 100% no-repeat; }
+#head { --src: url(parts/heads.webp?v=1); } #body { --src: url(parts/figures.webp?v=1); } #body i { aspect-ratio: 2 / 3; } #weapon { --src: url(parts/weapons.webp?v=1); }
+#panel .grid button[aria-pressed=true] { border-color: var(--zhu); box-shadow: 0 0 0 1px var(--zhu); color: var(--zhu); background: #f8f1df; }
+#panel .grid button.busy i { opacity: .35; }
+
+#blade { display: flex; flex-wrap: wrap; gap: 8px; }
+#panel #blade button, #blade label { display: grid; justify-items: center; gap: 3px; width: 46px; padding: 4px 0 1px; border-color: transparent; font-size: 15px; cursor: pointer; border-radius: 3px; }
+#blade button::before, #blade input { content: ''; width: 32px; height: 32px; border-radius: 50%; border: 1px solid rgba(42, 33, 25, .5); background: radial-gradient(circle at 32% 28%, rgba(255, 255, 255, .75), transparent 42%), var(--c); }
+#blade input { padding: 0; appearance: none; -webkit-appearance: none; overflow: hidden; cursor: pointer; } #blade input::-webkit-color-swatch-wrapper { padding: 0; } #blade input::-webkit-color-swatch { border: 0; } #blade input::-moz-color-swatch { border: 0; }
+#panel #blade [aria-pressed=true], #blade label.on { color: var(--zhu); border: 1px solid var(--zhu); background: #f8f1df; }
+
+#shape { display: grid; gap: 20px; padding-top: 10px; }
+#shape label { display: grid; grid-template-columns: 3.4em 1fr 3.2em; gap: 12px; align-items: center; font-size: 17px; }
+#shape output { text-align: right; font-variant-numeric: tabular-nums; color: var(--faint); }
+#shape input { appearance: none; -webkit-appearance: none; width: 100%; height: 26px; background: linear-gradient(var(--faint), var(--faint)) center / 100% 2px no-repeat; touch-action: pan-y; cursor: pointer; }
+#shape input::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 26px; border-radius: 3px; background: var(--zhu); border: 1px solid #6d1811; } #shape input::-moz-range-thumb { width: 14px; height: 26px; border-radius: 3px; background: var(--zhu); border: 1px solid #6d1811; }
+
+#cols { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px 10px; padding-top: 4px; }
+.col-cell { position: relative; display: grid; justify-items: center; gap: 3px; font-size: 15px; }
+.col-cell input { width: 100%; height: 48px; padding: 0; border: 1px solid rgba(42, 33, 25, .45); border-radius: 3px; background: none; cursor: pointer; appearance: none; -webkit-appearance: none; } .col-cell input::-webkit-color-swatch-wrapper { padding: 0; } .col-cell input::-webkit-color-swatch { border: 0; border-radius: 2px; } .col-cell input::-moz-color-swatch { border: 0; }
+.col-cell.active { color: var(--zhu); } .col-cell.active input { box-shadow: 0 0 0 2px var(--sheet), 0 0 0 4px var(--zhu); }
+#panel .col-cell .rst { position: absolute; top: -8px; right: -6px; width: 22px; height: 22px; padding: 0; font-size: 13px; line-height: 20px; border-radius: 50%; background: var(--sheet); border-color: var(--faint); }
+#swRow { display: flex; flex-wrap: wrap; gap: 8px; } #panel #swRow .sw { width: 34px; height: 34px; padding: 0; border-radius: 50%; border-color: rgba(42, 33, 25, .45); } #panel #swRow .sw:hover { transform: scale(1.12); }
+
+#wardrobe { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.w-empty { grid-column: 1 / -1; color: var(--faint); font-size: 16px; }
+.w-card { position: relative; } #panel .w-card .w-use { display: block; width: 100%; padding: 0 0 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .w-card img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; }
+#panel .w-card .w-del { position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; padding: 0; line-height: 20px; border-radius: 50%; background: var(--sheet); }
+.line { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .line .b { cursor: pointer; } .line input[type=file] { position: absolute; opacity: 0; width: 1px; height: 1px; }
+#slot { flex: 1; min-width: 0; font: inherit; color: var(--brush); background: var(--sheet); border: 1px solid var(--line); border-radius: 3px; padding: .3em .5em; }
+
+.foot { padding: 12px 24px 18px 30px; border-top: 1px solid var(--line); }
+#msg { font-size: 15px; line-height: 1.45; color: var(--faint); margin-bottom: 8px; } #msg:empty { display: none; }
+.foot .line { flex-wrap: nowrap; } #panel #play { flex: 1; color: #fbf3e2; background: var(--zhu); border-color: #6d1811; font-size: 21px; padding: .38em; } #panel #play:hover { background: #bd382c; }
 #dropHint { position: fixed; inset: 12px; pointer-events: none; display: grid; place-items: center; border: 2px dashed var(--gold); background: rgba(16, 18, 26, .72); font: 28px var(--font); color: var(--gold); z-index: 20; }
 @media (max-width: 820px) {
-  #panel { inset: 48% 0 0 0; width: auto; border-left: 0; border-top: 1px solid rgba(220, 180, 105, .35); padding: 12px 14px 24px; }
-  #moves { bottom: calc(52% + 10px); left: 10px; gap: 6px; }
-  #moves button, #stageTools button { padding: .24em .68em; font-size: 14px; }
-  #stageTools { top: 10px; left: 10px; gap: 6px; }
+  #back { left: 12px; top: 12px; font-size: 15px; } #stage { right: 0; bottom: calc(54% + 46px); gap: 8px; } #stage button { font-size: 15px; padding: .34em .62em; }
+  #panel { inset: 46% 0 0 0; width: auto; background: linear-gradient(#cdbd98, var(--sheet) 18px); box-shadow: 0 -8px 26px rgba(10, 10, 20, .4); }
+  #tabs { right: 0; left: 0; top: auto; bottom: 100%; display: flex; gap: 3px; padding: 0 8px; }
+  #panel #tabs button { writing-mode: horizontal-tb; flex: 1; letter-spacing: 0; font-size: 16px; padding: .55em 0; border-radius: 5px 5px 0 0; } #panel #tabs button[aria-selected=true] { padding: .55em 0; }
+  .top { padding: 10px 14px 8px; } #name { font-size: 24px; } .pane { padding: 4px 14px 14px; } #partFilter { padding: 0 14px 6px; } .foot { padding: 8px 14px max(10px, env(safe-area-inset-bottom)); }
 }
 </style>
 </head>
 <body>
-<canvas id="gl" aria-label="人物預覽，拖曳可以轉動、雙指或滾輪縮放、雙擊重置視角"></canvas>
-<div id="stageTools">
-  <button id="spin" aria-pressed="false" title="自動旋轉">自轉</button>
-  <button id="night" aria-pressed="false" title="切換日夜燈光">月夜</button>
-  <button id="snap" title="保存人物截圖 PNG">拍照</button>
-  <button id="camReset" title="重置視角">正視</button>
-</div>
-<div id="moves">
-  <button data-m="idle" aria-pressed="true">站</button>
-  <button data-m="walk" aria-pressed="false">走</button>
-  <button data-m="hit" aria-pressed="false">出招</button>
-  <button id="face" aria-pressed="false">看臉</button>
+<canvas id="gl" aria-label="人物預覽，拖曳可以轉動、雙指或滾輪縮放、雙擊回到正面"></canvas>
+<a id="back" href="index.html" title="把這個人物當主角帶進遊戲">回遊戲</a>
+<div id="stage">
+  <div id="moves"><button data-m="idle" aria-pressed="true">站</button><button data-m="walk" aria-pressed="false">走</button><button data-m="hit" aria-pressed="false">出招</button></div>
+  <div id="stageTools"><button id="face" aria-pressed="false">看臉</button><button id="spin" aria-pressed="false">自轉</button><button id="night" aria-pressed="false">月夜</button><button id="camReset">正面</button><button id="snap" title="把畫面存成 PNG">拍照</button></div>
 </div>
 <main id="panel">
+  <div id="tabs" role="tablist"><button role="tab" data-tab="head">頭臉</button><button role="tab" data-tab="body">衣裝</button><button role="tab" data-tab="arms">兵器</button><button role="tab" data-tab="build">體型</button><button role="tab" data-tab="color">顏色</button><button role="tab" data-tab="file">存檔</button></div>
   <div class="top">
-    <h1>捏人</h1>
-    <button id="undo" disabled title="撤銷 (Ctrl+Z)">↶</button>
-    <button id="redo" disabled title="重做 (Ctrl+Shift+Z)">↷</button>
-    <a class="b" id="back" href="index.html" title="把這個人物當主角帶進遊戲">回遊戲</a>
-  </div>
-  <div class="name-row">
     <input id="name" maxlength="24" placeholder="取個名字" aria-label="名字">
-    <button id="share" title="複製分享連結">分享</button>
+    <button id="undo" disabled title="撤銷 (Ctrl+Z)" aria-label="撤銷">↶</button><button id="redo" disabled title="重做 (Ctrl+Shift+Z)" aria-label="重做">↷</button>
   </div>
-  <h2>頭</h2>
-  <div id="partFilter" class="tabs">
-    <button data-cat="all" aria-pressed="true">全部</button>
-    <button data-cat="sect" aria-pressed="false">同門</button>
-    <button data-cat="boss" aria-pressed="false">高手</button>
-    <button data-cat="folk" aria-pressed="false">江湖</button>
-    <label class="sync-lbl" title="點選頭或身體時同時換成同角色整套"><input type="checkbox" id="syncSet"> 整套</label>
+  <div id="partFilter">
+    <button data-cat="all" aria-pressed="true">全部</button><button data-cat="sect" aria-pressed="false">同門</button><button data-cat="boss" aria-pressed="false">高手</button><button data-cat="folk" aria-pressed="false">江湖</button>
+    <label title="點頭或衣裝時，兩樣一起換成同一個人"><input type="checkbox" id="syncSet">整套換</label>
   </div>
-  <div id="head" class="grid"></div>
-  <h2>身體</h2>
-  <div id="body" class="grid"></div>
-  <h2>兵器</h2>
-  <div id="weapon" class="opts"></div>
-  <div id="blade" class="opts"></div>
-  <h2>體型</h2>
-  <div id="shape"></div>
-  <h2>顏色</h2>
-  <div id="cols"></div>
-  <div id="swatches" hidden>
-    <div class="sw-head"><span id="swTitle">推薦色票</span><span>點選套用</span></div>
-    <div id="swRow" class="sw-row"></div>
-  </div>
-  <h2>名錄<span id="wardrobe-bar"><button id="saveSlot">收入名錄</button></span></h2>
-  <div id="wardrobe"></div>
-  <div id="out">
-    <button id="dice">隨機</button>
-    <button id="reset">體型顏色還原</button>
-    <button id="save" class="main">輸出模型</button>
-    <label class="b" style="grid-column: 1 / -1">打開做過的人物（或直接拖曳 .glb 進視窗）<input type="file" id="open" accept=".glb"></label>
-  </div>
-  <div id="trial"><span>代替</span><select id="slot" aria-label="代替遊戲裡的誰"></select><button id="try">在遊戲裡試</button></div>
-  <p id="msg" role="status"></p>
+  <section class="pane" data-pane="head"><div id="head" class="grid"></div></section>
+  <section class="pane" data-pane="body"><div id="body" class="grid"></div></section>
+  <section class="pane" data-pane="arms"><div id="weapon" class="grid"></div><div id="bladeBox"><h2>刃色</h2><div id="blade"></div></div></section>
+  <section class="pane" data-pane="build"><div id="shape"></div></section>
+  <section class="pane" data-pane="color"><div id="cols"></div><div id="swatches" hidden><h2 id="swTitle"></h2><div id="swRow"></div></div></section>
+  <section class="pane" data-pane="file">
+    <h2>名錄</h2><div id="wardrobe"></div>
+    <div class="line" style="margin-top: 10px"><button id="saveSlot">收入名錄</button><button id="share">複製分享連結</button></div>
+    <h2>模型檔</h2><div class="line"><button id="save">輸出模型</button><label class="b">打開做過的人物<input type="file" id="open" accept=".glb"></label></div>
+    <h2>代替遊戲裡的人</h2><div class="line"><select id="slot" aria-label="代替遊戲裡的誰"></select><button id="try">在新分頁試</button></div>
+  </section>
+  <div class="foot"><p id="msg" role="status"></p><div class="line"><button id="dice">隨機</button><button id="reset" title="體型和顏色回到原樣">還原</button><button id="play">帶進遊戲</button></div></div>
 </main>
-<div id="dropHint" hidden>放開即可載入人物 .glb</div>
+<div id="dropHint" hidden>放開就會打開這個人物</div>
 <div id="load"><span>備料中</span><div><i></i></div></div>
 <script type="module" src="src/maker.js"></script>
 </body>

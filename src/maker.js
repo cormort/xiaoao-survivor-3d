@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from './../vendor/jsm/loaders/GLTFLoader.js';
 import { bendPatch, bendUniforms } from './bend.js';
 
-const NAMES = {
+export const NAMES = {
   linghu: '令狐沖', yingying: '任盈盈', dongfang: '東方不敗',
   yue_buqun: '岳不群', ning_zhongze: '寧中則', yue_lingshan: '岳靈珊', lu_dayou: '陸大有',
   boss_yu: '余滄海', boss_tian: '田伯光', boss_zuo: '左冷禪', boss_ding: '丁勉', boss_fei: '費彬', boss_shangguan: '上官雲', boss_ren: '任我行',
@@ -16,7 +16,7 @@ const CAT = {
   boss_yu: 'boss', boss_tian: 'boss', boss_zuo: 'boss', boss_ding: 'boss', boss_fei: 'boss', boss_shangguan: 'boss', boss_ren: 'boss',
   brown: 'folk', green: 'folk', gray: 'folk', archer: 'folk', npc_granny: 'folk', npc_strongman: 'folk', npc_boy: 'folk', npc_maiden: 'folk',
 };
-const WEAPONS = {
+export const WEAPONS = {
   none: '空手', sword: '劍', blade: '刀', dual: '雙劍', bow: '弓',
   greatsword: '重劍', spear: '長槍', staff: '齊眉棍', fan: '折扇', daggers: '雙匕',
 };
@@ -114,7 +114,7 @@ function paintBladeStrip(x, S, r) {
   slot('tassel', [[0, dk(red, .5)], [1, lt(red, .12)]], x0 => bands(x0, 4, .3, 'rgba(40,0,0,.3)'));
   slot('paper', [[0, mix(paper, blade, .12)], [.72, mix(paper, blade, .3)], [.76, dk(blade, .15)], [1, hex(blade)]], x0 => bands(x0, 7, .1, 'rgba(60,36,20,.55)')); // 扇面、扇骨
 }
-function paintRegion(P, r, cv, S, dirty) {
+export function paintRegion(P, r, cv, S, dirty) {
   const pal = palette(P, r), h = P[r.head], b = P[r.body], maxRow = Math.floor(S * (1 - STRIP));
   const x = cv.getContext('2d', { willReadFrequently: true }), to = k => r.col[k] ? rgb(r.col[k]) : pal[k];
   if (cv.width !== S * 2 || cv.height !== S) { cv.width = S * 2; cv.height = S; dirty.head = dirty.body = dirty.blade = true; }
@@ -281,6 +281,43 @@ function computeNormals(pos, index, smoothVerts, smoothIdxLen, weld, out) {
   }
 }
 
+// 讀一個零件檔，順便量脖子的輪廓、修手上的黑斑
+const LINER = 14; // 頭的最後 28 個頂點是脖子內襯（split_part.py）：下圈 14、上圈 14
+export function readPart(g) {
+  const p = {};
+  g.scene.traverse(o => {
+    if (!o.isMesh) return;
+    const a = o.geometry.attributes; p.ex = o.userData; p.img = o.material.map.image;
+    p[o.name] = { pos: a.position.array, uv: a.uv.array, bend: a._bend.array, soft: a._soft.array, fist: a._fist?.array, index: o.geometry.index.array };
+  });
+  const [nx, ny, nz] = p.ex.neck, ray = new THREE.Raycaster(), from = new THREE.Vector3(), dir = new THREE.Vector3();
+  const around = (part, count, heights) => { // 從外面往脖子中心打，量每個方向的半徑
+    const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.BufferAttribute(part.pos, 3)); q.setIndex(new THREE.BufferAttribute(part.index.slice(0, count), 1));
+    const m = new THREE.Mesh(q, new THREE.MeshBasicMaterial());
+    return Array.from({ length: LINER }, (_, i) => {
+      const a = i / LINER * Math.PI * 2; dir.set(-Math.sin(a), 0, -Math.cos(a)); let r = .078;
+      for (const h of heights) { ray.set(from.set(nx, ny + h, nz).addScaledVector(dir, -.4), dir); const hit = ray.intersectObject(m)[0]; if (hit && hit.distance < .4) r = Math.min(r, .4 - hit.distance); }
+      return Math.max(.03, r - .004);
+    });
+  };
+  p.top = around(p.head, p.head.index.length - LINER * 6, [.004, .015, .028]); p.rim = around(p.body, p.body.index.length, [-.024, -.036, -.05, -.065, -.08, -.1]);
+  // 手：比膚色暗很多的點往膚色拉（原圖的指甲、指縫是黑的）
+  const { pos, uv, index } = p.body, W = p.img.width, H = p.img.height, cv = document.createElement('canvas'), x = cv.getContext('2d', { willReadFrequently: true }), G = p.ex.grip, hand = p.ex.hand; cv.width = W; cv.height = H; x.drawImage(p.img, 0, 0);
+  const mask = document.createElement('canvas'), y = mask.getContext('2d', { willReadFrequently: true }); mask.width = W; mask.height = H; y.lineWidth = 3; y.beginPath();
+  for (let i = 0; i < index.length; i += 3) {
+    const t = [index[i], index[i + 1], index[i + 2]], c = k => (pos[t[0] * 3 + k] + pos[t[1] * 3 + k] + pos[t[2] * 3 + k]) / 3, o = c(0) > 0 ? 0 : 7;
+    if (Math.hypot(c(0) - G[o], c(1) - G[o + 1], c(2) - G[o + 2]) > .14) continue;
+    t.forEach((v, k) => y[k ? 'lineTo' : 'moveTo'](uv[v * 2] * W, uv[v * 2 + 1] * H)); y.closePath();
+  }
+  y.fill(); y.stroke();
+  const im = x.getImageData(0, 0, W, H), d = im.data, on = y.getImageData(0, 0, W, H).data, lh = luma(hand);
+  for (let i = 0; i < d.length; i += 4) if (on[i + 3]) {
+    const l = luma([d[i], d[i + 1], d[i + 2]]) / 255 / lh, k = 1 - ss(.6, .85, l); if (k <= 0) continue;
+    for (let j = 0; j < 3; j++) d[i + j] += (hand[j] * 255 * .8 - d[i + j]) * k;
+  }
+  x.putImageData(im, 0, 0); p.img = cv; return p;
+}
+
 // 依配方組出一個人：支援傳入 reuse 在原地更新 position/normal（零 GC）
 export function assemble(P, r, reuse = null) {
   const B = P[r.body], H = P[r.head], b = B.body, h = H.head, bn = B.ex.neck, hn = H.ex.neck, [sx, sy, ex, ey, az] = B.ex.joint;
@@ -322,6 +359,11 @@ export function assemble(P, r, reuse = null) {
     p[o] = (h.pos[i * 3] - hn[0]) * r.hs * r.fw + bn[0];
     p[o + 1] = (h.pos[i * 3 + 1] - hn[1]) * r.hs + bn[1];
     p[o + 2] = (h.pos[i * 3 + 2] - hn[2]) * r.hs + bn[2];
+  }
+  for (let i = 0; i < LINER; i++) { // 內襯撐到剛好貼著領口和下巴的內側，接縫才不會凹一圈
+    const a = i / LINER * Math.PI * 2, o = (bVerts + hVerts - LINER * 2 + i) * 3, u = o + LINER * 3;
+    p[o] = bn[0] + Math.sin(a) * B.rim[i]; p[o + 2] = bn[2] + Math.cos(a) * B.rim[i];
+    p[u] = bn[0] + Math.sin(a) * H.top[i] * r.hs * r.fw; p[u + 2] = bn[2] + Math.cos(a) * H.top[i] * r.hs;
   }
   if (!canReuse) {
     for (let i = 0; i < bVerts; i++) { uv[i * 2] = .5 + b.uv[i * 2] / 2; uv[i * 2 + 1] = b.uv[i * 2 + 1]; }
@@ -372,29 +414,18 @@ export function toGLB({ attr, index, extras }, jpg) {
   return new Blob([u32(0x46546C67, 2, 28 + J.length + jp + len), u32(J.length + jp, 0x4E4F534A), J, new Uint8Array(jp).fill(32), u32(len, 0x004E4942), ...parts], { type: 'model/gltf-binary' });
 }
 
-// 線性轉 sRGB LUT（供離屏縮圖還原正確亮度）
-const LIN2SRGB = new Uint8Array(256);
-for (let i = 0; i < 256; i++) { const v = i / 255; LIN2SRGB[i] = Math.round((v <= .0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - .055) * 255); }
-
 // ── 頁面 ──
 async function main() {
-  const P = {}, inflight = {}, missing = new Set(), pics = {}, loader = new GLTFLoader(), allNames = Object.keys(NAMES);
+  const P = {}, inflight = {}, loader = new GLTFLoader(), allNames = Object.keys(NAMES);
   const say = t => $('#msg').textContent = t;
 
   let r; try { r = clean(JSON.parse(decodeURIComponent(location.hash.slice(1)))); } catch { try { r = clean(JSON.parse(localStorage.x3d_draft)); } catch { r = fresh(); } } // 網址沒帶配方就接著上次捏的
   function loadPart(n) {
     if (P[n]) return Promise.resolve(P[n]);
-    if (missing.has(n)) return Promise.resolve(null);
     if (inflight[n]) return inflight[n];
     return inflight[n] = loader.loadAsync(`parts/${n}.glb`).then(g => {
-      const p = P[n] = {};
-      g.scene.traverse(o => {
-        if (!o.isMesh) return;
-        const a = o.geometry.attributes; p.ex = o.userData; p.img = o.material.map.image;
-        p[o.name] = { nor: a.normal.array, pos: a.position.array, uv: a.uv.array, bend: a._bend.array, soft: a._soft.array, fist: a._fist?.array, index: o.geometry.index.array };
-      });
-      delete inflight[n]; return p;
-    }).catch(() => { missing.add(n); delete inflight[n]; return null; });
+      P[n] = readPart(g); delete inflight[n]; return P[n];
+    }).catch(() => { delete inflight[n]; return null; });
   }
 
   // 首屏只載入當前配方需要的 1~2 個零件，立刻開放操作
@@ -405,68 +436,64 @@ async function main() {
 
   // ── 3D 舞台 ──
   const renderer = new THREE.WebGLRenderer({ canvas: $('#gl'), antialias: true, preserveDrawingBuffer: true });
-  renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.05; renderer.shadowMap.enabled = true;
-  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(28, 1, .1, 40);
-  const sun = new THREE.DirectionalLight('#fff', 2.4);
-  sun.position.set(2.5, 5, 4); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
-  Object.assign(sun.shadow.camera, { left: -2, right: 2, top: 3, bottom: -1 }); sun.shadow.normalBias = .02;
-  const hemi = new THREE.HemisphereLight('#dfeaff', '#8a7a62', 1.5);
-  const lantern = new THREE.PointLight('#ffb86b', 0, 10, 1.5); lantern.position.set(-1.6, 2.2, 2.1);
-  scene.add(sun, hemi, lantern); scene.background = new THREE.Color('#2b2f3a');
-  const floorMat = new THREE.MeshLambertMaterial({ color: '#8d8778' });
-  const floor = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.32, .12, 48), floorMat);
-  floor.position.y = -.06; floor.receiveShadow = true; scene.add(floor);
+  renderer.toneMapping = THREE.NeutralToneMapping; renderer.shadowMap.enabled = true;
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(28, 1, .1, 60);
+  const sun = new THREE.DirectionalLight(), rim = new THREE.DirectionalLight(), hemi = new THREE.HemisphereLight(), lantern = new THREE.PointLight('#ffb060', 0, 9, 1.4);
+  sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.normalBias = .02; sun.shadow.radius = 3;
+  Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, far: 16 });
+  rim.position.set(-3, 3.2, -4); lantern.position.set(-2.4, 2, -5.4); scene.add(sun, rim, hemi, lantern); scene.fog = new THREE.Fog('#fff', 6.5, 24);
+  // 兩種天色：[天頂, 天邊, 遠山, 日光色, 日光, 逆光色, 逆光, 天光, 地光, 環境, 燈籠, 日光位置]
+  const SKY = {
+    dusk: ['#56688a', '#f0c9a2', '#6d6f86', '#fff0de', 1.9, '#ffd2a0', 1.5, '#dbe2f7', '#7d7068', 1.05, 5, [2.6, 4.2, 4.4]],
+    night: ['#0e1630', '#40527f', '#1c2748', '#a9c2ff', 1.25, '#8fb0ff', 1.7, '#7f95cf', '#3a3448', 1.05, 14, [2.2, 4.8, 3.6]],
+  };
+  const skyCv = document.createElement('canvas'), sky = new THREE.CanvasTexture(skyCv), glow = { value: 0 }; sky.colorSpace = THREE.SRGBColorSpace; scene.background = sky;
+  function paintSky() { // 水墨遠山：一層層山稜往天邊的顏色淡出
+    const [top, low, ink, ...L] = SKY[nightMode ? 'night' : 'dusk'], W = skyCv.width = 1024, H = skyCv.height = Math.max(256, Math.round(1024 / cam.aspect)), x = skyCv.getContext('2d');
+    const fill = (y0, y1, stops) => { const g = x.createLinearGradient(0, y0, 0, y1); stops.forEach(([t, c]) => g.addColorStop(t, c)); x.fillStyle = g; };
+    fill(0, H * .46, [[0, top], [1, low]]); x.fillRect(0, 0, W, H);
+    if (nightMode) { x.fillStyle = '#f3efdc'; x.shadowColor = '#cfdcff'; x.shadowBlur = 60; x.beginPath(); x.arc(W * .73, H * .13, 34, 0, 7); x.fill(); x.shadowBlur = 0; }
+    for (let k = 0; k < 4; k++) {
+      const base = H * (.27 + k * .045), amp = H * (.12 - k * .018), at = i => base - amp * Math.abs(Math.sin(i * (.0042 + k * .0013) + k * 2.1)) ** 1.6 - amp * .16 * Math.sin(i * .021 + k * 5) - amp * .06 * Math.sin(i * .067 + k);
+      x.globalAlpha = .3 + k * .17; fill(base - amp, base + H * .07, [[0, ink], [1, low]]);
+      x.beginPath(); x.moveTo(0, H); for (let i = 0; i <= W; i += 4) x.lineTo(i, at(i)); x.lineTo(W, H); x.fill();
+    }
+    x.globalAlpha = 1; sky.dispose(); sky.needsUpdate = true;
+    sun.color.set(L[0]); sun.intensity = L[1]; rim.color.set(L[2]); rim.intensity = L[3]; hemi.color.set(L[4]); hemi.groundColor.set(L[5]); hemi.intensity = L[6]; lantern.intensity = L[7]; sun.position.set(...L[8]);
+    scene.fog.color.set(low).lerp(new THREE.Color(ink), .22); glow.value = nightMode ? 1.1 : .45;
+  }
+  const hard = new THREE.DataTexture(new Uint8Array([95, 150, 215, 255]), 4, 1, THREE.RedFormat); hard.minFilter = hard.magFilter = THREE.NearestFilter; hard.needsUpdate = true;
+  const ramp = new THREE.DataTexture(new Uint8Array([105, 125, 160, 200, 228, 244, 252, 255]), 8, 1, THREE.RedFormat); ramp.minFilter = ramp.magFilter = THREE.LinearFilter; ramp.needsUpdate = true; // 人物湊近看，明暗交界要比遊戲裡柔
+  async function scenery() { // 院子用遊戲裡的模型搭；人物轉身、背景不動，所以只需要顧正面
+    const tile = document.createElement('canvas'); tile.width = tile.height = 512; const x = tile.getContext('2d'); x.fillStyle = '#5f5a5c'; x.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { const v = 148 + (i * 7 + j * 13) % 5 * 7; x.fillStyle = `rgb(${v},${v - 5},${v - 9})`; x.fillRect(i * 128 + 2, j * 128 + 2, 124, 124); for (let n = 0; n < 26; n++) { x.fillStyle = n % 2 ? 'rgba(255,250,240,.05)' : 'rgba(30,24,30,.07)'; x.fillRect(i * 128 + 4 + (n * 47 + i * 31) % 104, j * 128 + 4 + (n * 29 + j * 53) % 108, 6 + n % 5 * 3, 3 + n % 3 * 2); } }
+    const t = new THREE.CanvasTexture(tile); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(12, 12); t.anisotropy = 8;
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(48, 48).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ map: t })); floor.rotation.y = Math.PI / 4; floor.receiveShadow = true; scene.add(floor);
+    const m = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: hard });
+    m.onBeforeCompile = s => { s.uniforms.uGlow = glow; s.fragmentShader = 'uniform float uGlow;\n' + s.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight += vColor.rgb * smoothstep(.84, .92, vColor.r) * step(vColor.b, vColor.r * .5) * uGlow;\n#include <opaque_fragment>'); }; // 燈籠自己發亮（同 render.js）
+    const SET = { // 模型: [[x, z, 轉向, 大小], …]
+      wall: [...Array(32)].map((_, i) => [i - 16, -9, 0, 1]), post: [-9, -5, -1, 3, 7].map(x => [x, -9, 0, 1]), pavilion: [[-5.6, -14.5, .5, 1.25]],
+      peach: [[4.3, -7.6, .6, 1.25], [-4.9, -7.9, 2.4, 1.1], [2.5, -10.6, 4, 1.2]], pine0: [[7.6, -12, 0, 1.2], [-1.6, -15, 1, 1.1]], pine1: [[5.4, -14, 2, 1.3], [-9, -13, 1, 1.3]],
+      lantern_post: [[-2.75, -6.4, .3, 1]], stone_lamp: [[2.9, -4.2, 0, 1]], rock: [[4.6, -6.4, .7, .9]], bush: [[-4.4, -6.9, 1, 1], [5.6, -7, 2, 1.1]], grass: [[3.7, -5.6, 0, 1], [-3.8, -5.8, 1, 1]],
+    };
+    await Promise.all(Object.entries(SET).map(([n, L]) => loader.loadAsync(`assets/${n}.glb?v=8`).then(g => g.scene.traverse(o => {
+      if (!o.isMesh) return; const im = new THREE.InstancedMesh(o.geometry, m, L.length); im.castShadow = im.receiveShadow = true; im.frustumCulled = false;
+      L.forEach(([a, b, r, k], i) => im.setMatrixAt(i, new THREE.Matrix4().makeRotationY(r).scale(new THREE.Vector3(k, k, k)).setPosition(a, 0, b))); scene.add(im);
+    })).catch(() => {}))); // 少了哪樣擺設都不影響捏人
+  }
 
-  const ramp = new THREE.DataTexture(new Uint8Array([95, 150, 215, 255]), 4, 1, THREE.RedFormat);
-  ramp.minFilter = ramp.magFilter = THREE.NearestFilter; ramp.needsUpdate = true;
   const cv = document.createElement('canvas'), prevCv = document.createElement('canvas');
   const makeTex = c => { const t = new THREE.CanvasTexture(c); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
   const map = makeTex(cv), prevMap = makeTex(prevCv);
   const act = new THREE.InstancedBufferAttribute(new Float32Array(4), 4), M = new THREE.Matrix4();
   const bendU = bendUniforms([0, 0, 0, 0, 0], false), patch = bendPatch([0, 0, 0, 0, 0], false, bendU);
-  const rimFrag = s => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'float rim = pow(1. - saturate(dot(normal, normalize(vViewPosition))), 3.); outgoingLight += diffuseColor.rgb * rim * .55 + rim * .06;\n#include <opaque_fragment>'); };
+  const rimFrag = s => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'float rim = pow(1. - saturate(dot(normal, normalize(vViewPosition))), 3.); outgoingLight += diffuseColor.rgb * rim * .4;\n#include <opaque_fragment>'); };
   const mat = new THREE.MeshToonMaterial({ map, gradientMap: ramp }), depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
   mat.onBeforeCompile = s => { patch(s); rimFrag(s); }; depth.onBeforeCompile = patch;
   mat.customProgramCacheKey = () => 'maker_toon_rim'; depth.customProgramCacheKey = () => 'maker_depth';
 
-  // 離屏縮圖系統（不改動主畫布尺寸，背景渲染零閃爍）
-  const TS = 160, thumbScene = new THREE.Scene(), thumbCam = new THREE.PerspectiveCamera(20, 1, .1, 20);
-  thumbScene.background = new THREE.Color('#252936');
-  const tSun = new THREE.DirectionalLight('#fff', 2.1); tSun.position.set(2, 4, 3.5);
-  thumbScene.add(tSun, new THREE.HemisphereLight('#dfeaff', '#8a7a62', 1.4));
-  const thumbRT = new THREE.WebGLRenderTarget(TS, TS, { samples: 4 }), thumbBuf = new Uint8Array(TS * TS * 4);
-  const thumbCv = document.createElement('canvas'); thumbCv.width = thumbCv.height = TS;
-  const thumbCtx = thumbCv.getContext('2d'), thumbImg = thumbCtx.createImageData(TS, TS);
-  function renderThumb(n, part) {
-    const t = new THREE.Texture(P[n].img); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true;
-    const m = new THREE.Group(), mt = new THREE.MeshLambertMaterial({ map: t }), y = part === 'head' ? P[n].ex.neck[1] + .1 : 1.02;
-    for (const q of part === 'head' ? [P[n].head, P[n].body] : [P[n].body]) { // 頭像連自己的身體一起拍成半身，才不會露出脖子斷面
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(q.pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(q.nor, 3));
-      g.setAttribute('uv', new THREE.BufferAttribute(q.uv, 2)); g.setIndex(new THREE.BufferAttribute(q.index, 1)); m.add(new THREE.Mesh(g, mt));
-    }
-    thumbCam.position.set(part === 'head' ? .45 : .9, y + .1, part === 'head' ? 1.65 : 5.6); thumbCam.lookAt(0, y, 0);
-    thumbScene.add(m);
-    const prevTM = renderer.toneMapping; renderer.toneMapping = THREE.NoToneMapping;
-    renderer.setRenderTarget(thumbRT); renderer.render(thumbScene, thumbCam);
-    renderer.readRenderTargetPixels(thumbRT, 0, 0, TS, TS, thumbBuf);
-    renderer.setRenderTarget(null); renderer.toneMapping = prevTM;
-    thumbScene.remove(m); m.children.forEach(o => o.geometry.dispose()); t.dispose(); mt.dispose();
-    const dst = thumbImg.data;
-    for (let row = 0; row < TS; row++) {
-      const srcRow = (TS - 1 - row) * TS * 4, dstRow = row * TS * 4;
-      for (let x = 0; x < TS * 4; x += 4) {
-        dst[dstRow + x] = LIN2SRGB[thumbBuf[srcRow + x]];
-        dst[dstRow + x + 1] = LIN2SRGB[thumbBuf[srcRow + x + 1]];
-        dst[dstRow + x + 2] = LIN2SRGB[thumbBuf[srcRow + x + 2]];
-        dst[dstRow + x + 3] = 255;
-      }
-    }
-    thumbCtx.putImageData(thumbImg, 0, 0);
-    return thumbCv.toDataURL('image/webp', .82);
-  }
-
   // ── 狀態與貼圖快取 ──
-  let body, cur, move = 'idle', yaw = .35, pitch = .12, zoom = 1, autoSpin = false, nightMode = false, T = 0, last = performance.now();
+  let body, cur, move = 'idle', yaw = .4, pitch = .04, zoom = 1, autoSpin = false, nightMode = false, T = 0, last = performance.now();
   const texState = { full: { h: '', b: '', w: '' }, fast: { h: '', b: '', w: '' } };
   let isPreviewTex = false;
   const headKey = () => JSON.stringify([r.head, r.col.hair, r.col.skin, ...Object.entries(r.col).filter(([k]) => k.startsWith('acc')).sort()]);
@@ -530,15 +557,13 @@ async function main() {
   function renderFrame(dt = 0) {
     pose(dt);
     if (autoSpin) yaw += dt * .55;
-    const w = innerWidth, h = innerHeight, side = w > 820 ? $('#panel').offsetWidth : 0, vh = side ? h : h * .48;
+    const w = innerWidth, h = innerHeight, side = w > 820 ? $('#panel').offsetWidth : 0, vh = side ? h : Math.ceil(h * .46);
     renderer.setPixelRatio(Math.min(2, devicePixelRatio));
-    if (renderer.domElement.clientWidth !== w - side || cam.userData.h !== vh) {
-      renderer.setSize(w - side, vh); cam.aspect = (w - side) / vh; cam.userData.h = vh; cam.updateProjectionMatrix();
+    if (cam.userData.w !== w - side || cam.userData.h !== vh) {
+      renderer.setSize(w - side, vh); cam.aspect = (w - side) / vh; cam.userData.w = w - side; cam.userData.h = vh; cam.updateProjectionMatrix(); paintSky();
     }
-    const d = 6 / zoom, y = zoom > 1.4 ? 1.72 * r.h : 1.02 * Math.max(1, r.h);
-    const cp = Math.cos(pitch), sp = Math.sin(pitch);
-    cam.position.set(Math.sin(yaw) * d * cp, y + sp * d, Math.cos(yaw) * d * cp);
-    cam.lookAt(0, y, 0);
+    const near = clamp((zoom - 1) / .9, 0, 1), d = 5.7 * Math.max(1, r.h * .95) / zoom, y = (.98 + (1.62 - .98) * near) * r.h; // 拉近時鏡頭移到臉
+    cam.position.set(0, Math.max(.12, y + Math.sin(pitch) * d), Math.cos(pitch) * d); cam.lookAt(0, y, 0); body.rotation.y = -yaw;
     renderer.render(scene, cam);
   }
   function draw(now) { renderFrame(Math.max(0, Math.min(.05, (now - last) / 1000))); last = now; requestAnimationFrame(draw); }
@@ -574,59 +599,31 @@ async function main() {
   const partBtns = { head: {}, body: {} }, weapBtns = {}, bladeBtns = {};
   let activeCat = 'all', activeColKey = null, bladeColorInput;
   const apply = (o, mode = 'full', record = true) => { Object.assign(r, o); rebuild(mode); syncUI(); if (record) pushHist(); };
-  function makePartBtn(part, n) {
-    const b = document.createElement('button'); b.type = 'button'; b.dataset.part = n; b.dataset.cat = CAT[n] || 'folk';
-    const img = new Image(); img.alt = ''; b.append(img, NAMES[n]);
-    if (!P[n]) b.classList.add('pending');
+  let picked = 0;
+  const cell = (box, i, n, text) => { const b = document.createElement('button'), pic = document.createElement('i'); b.type = 'button'; pic.style.setProperty('--i', i); b.append(pic, text); $(box).style.setProperty('--n', n); $(box).append(b); return b; };
+  for (const part of ['head', 'body']) allNames.forEach((n, i) => {
+    const b = partBtns[part][n] = cell('#' + part, i, allNames.length, NAMES[n]); b.dataset.cat = CAT[n] || 'folk';
+    b.onpointerenter = () => loadPart(n);
     b.onclick = async () => {
-      if (!P[n]) { say(`正在載入 ${NAMES[n]}…`); const ok = await loadPart(n); if (!ok) return say(`${NAMES[n]} 載入失敗`); finishPart(n); say(''); }
-      const syncBoth = $('#syncSet').checked;
-      const next = {};
-      if (syncBoth) {
-        next.head = n; next.body = n;
-        if (r.h === (TALL[r.body] || 1)) next.h = TALL[n] || 1;
-        next.col = Object.fromEntries(Object.entries(r.col).filter(([k]) => k === 'hair' || k === 'skin' || k === 'blade'));
-      } else {
-        const drop = part === 'head' ? /^acc/ : /^cloth/;
-        next[part] = n;
-        if (part === 'body' && r.h === (TALL[r.body] || 1)) next.h = TALL[n] || 1;
-        next.col = Object.fromEntries(Object.entries(r.col).filter(([k]) => !drop.test(k)));
-      }
-      apply(next, 'full');
+      const me = ++picked; b.classList.add('busy'); const ok = await loadPart(n); b.classList.remove('busy');
+      if (!ok) return say(`${NAMES[n]}載入失敗，請檢查網路再點一次。`);
+      if (me !== picked) return; // 等待時又點了別的
+      const both = $('#syncSet').checked, drop = both ? /^(acc|cloth)/ : part === 'head' ? /^acc/ : /^cloth/, next = both ? { head: n, body: n } : { [part]: n };
+      if (next.body && r.h === (TALL[r.body] || 1)) next.h = TALL[n] || 1;
+      next.col = Object.fromEntries(Object.entries(r.col).filter(([k]) => !drop.test(k)));
+      say(''); apply(next, 'full');
     };
-    return b;
-  }
-  for (const part of ['head', 'body']) {
-    const frag = document.createDocumentFragment();
-    for (const n of allNames) { const b = makePartBtn(part, n); partBtns[part][n] = b; frag.append(b); }
-    $('#' + part).append(frag);
-  }
-  function finishPart(n) {
-    if (!P[n] || pics[n]) return;
-    pics[n] = { head: renderThumb(n, 'head'), body: renderThumb(n, 'body') };
-    for (const part of ['head', 'body']) {
-      const b = partBtns[part][n]; if (!b) continue;
-      b.querySelector('img').src = pics[n][part]; b.classList.remove('pending');
-    }
-  }
-  function removeMissingPart(n) {
-    for (const part of ['head', 'body']) { partBtns[part][n]?.remove(); delete partBtns[part][n]; }
-  }
-  for (const n of initList) if (P[n]) finishPart(n);
+  });
 
   // 兵器與刃色按鈕
-  for (const [k, t] of Object.entries(WEAPONS)) {
-    const b = document.createElement('button'); b.type = 'button'; b.textContent = t;
-    b.onclick = () => apply({ weapon: k }, 'full');
-    weapBtns[k] = b; $('#weapon').append(b);
-  }
+  Object.entries(WEAPONS).forEach(([k, t], i, all) => { weapBtns[k] = cell('#weapon', i, all.length, t); weapBtns[k].onclick = () => apply({ weapon: k }, 'full'); });
   for (const [k, [t, c]] of Object.entries(BLADES)) {
     const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.style.setProperty('--c', c);
     b.onclick = () => { const col = { ...r.col }; delete col.blade; apply({ blade: k, col }, 'color'); };
     bladeBtns[k] = b; $('#blade').append(b);
   }
   {
-    const lbl = document.createElement('label'); lbl.className = 'blade-custom'; lbl.title = '自訂兵器主色';
+    const lbl = document.createElement('label'); lbl.title = '自己挑兵器的顏色';
     bladeColorInput = document.createElement('input'); bladeColorInput.type = 'color';
     bladeColorInput.oninput = () => { r.col.blade = bladeColorInput.value.toLowerCase(); scheduleRebuild('color', true); syncBladeBtns(); };
     bladeColorInput.onchange = () => { ensureFullTex(); rebuild('color', false); pushHist(); };
@@ -658,13 +655,13 @@ async function main() {
   }));
 
   // 色票與色盤
-  const colLabel = k => ({ hair: '頭髮', skin: '膚色' })[k] || (k.startsWith('acc') ? '頭飾' : '衣服');
+  const colLabel = k => ({ hair: '頭髮', skin: '膚色' })[k] || (() => { const g = k.replace(/\d/, ''), same = Object.keys(palette(P, r)).filter(q => q.startsWith(g)); return (g === 'acc' ? '頭飾' : '衣服') + (same.length > 1 ? '一二三四五六七八'[same.indexOf(k)] : ''); })();
   const swGroup = k => k === 'hair' || k === 'skin' ? k : k.startsWith('acc') ? 'acc' : 'cloth';
   function showSwatches(k) {
     activeColKey = k;
     const pal = palette(P, r); if (!k || !pal[k]) { $('#swatches').hidden = true; return; }
     $('#swatches').hidden = false;
-    $('#swTitle').textContent = `${colLabel(k)}推薦色票`;
+    $('#swTitle').textContent = `${colLabel(k)}可以試試`;
     const list = SWATCHES[swGroup(k)] || SWATCHES.cloth;
     $('#swRow').replaceChildren(...list.map(c => {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'sw'; b.style.background = c; b.title = c;
@@ -692,13 +689,13 @@ async function main() {
   function syncBladeBtns() {
     const custom = !!r.col.blade;
     for (const [k, b] of Object.entries(bladeBtns)) b.setAttribute('aria-pressed', !custom && r.blade === k);
-    bladeColorInput.value = bladeCol(r);
+    bladeColorInput.value = bladeCol(r); bladeColorInput.parentNode.classList.toggle('on', custom);
   }
   function syncUI() {
     $('#name').value = r.name;
     for (const part of ['head', 'body']) for (const [n, b] of Object.entries(partBtns[part])) b.setAttribute('aria-pressed', r[part] === n);
     for (const [k, b] of Object.entries(weapBtns)) b.setAttribute('aria-pressed', r.weapon === k);
-    $('#blade').hidden = !hasBlade(r.weapon);
+    $('#bladeBox').hidden = !hasBlade(r.weapon);
     syncBladeBtns();
     for (const k in SHAPE) { $('#s_' + k).value = r[k]; $('#o_' + k).textContent = Math.round(r[k] * 100) + '%'; }
     syncCols();
@@ -709,15 +706,15 @@ async function main() {
   function readWardrobe() { try { const a = JSON.parse(localStorage[WKEY] || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } }
   function writeWardrobe(a) { try { localStorage[WKEY] = JSON.stringify(a); return true; } catch { say('瀏覽器空間不足，沒有存進去，請先移除舊名錄。'); return false; } }
   function snapThumb() {
-    renderFrame(0);
-    const s = 128, tc = document.createElement('canvas'); tc.width = tc.height = s;
-    const gx = tc.getContext('2d'), gl = renderer.domElement, m = Math.min(gl.width, gl.height);
-    gx.drawImage(gl, (gl.width - m) / 2, (gl.height - m) / 2, m, m, 0, 0, s, s);
+    const was = [yaw, pitch, zoom]; [yaw, pitch, zoom] = [.3, .04, 1.9]; renderFrame(0); [yaw, pitch, zoom] = was;
+    const s = 160, tc = document.createElement('canvas'); tc.width = tc.height = s;
+    const gx = tc.getContext('2d'), gl = renderer.domElement, m = Math.min(gl.width, gl.height * .72);
+    gx.drawImage(gl, (gl.width - m) / 2, (gl.height - m) * .55, m, m, 0, 0, s, s);
     return tc.toDataURL('image/jpeg', .72);
   }
   function renderWardrobe() {
     const list = readWardrobe();
-    if (!list.length) { $('#wardrobe').replaceChildren(Object.assign(document.createElement('div'), { className: 'w-empty', textContent: '尚未收入任何人物，按右上「收入名錄」可隨時保存與切換。' })); return; }
+    if (!list.length) { $('#wardrobe').replaceChildren(Object.assign(document.createElement('div'), { className: 'w-empty', textContent: '尚未收入任何人物，按「收入名錄」就會留在這裡，隨時換回來。' })); return; }
     $('#wardrobe').replaceChildren(...list.map(item => {
       const card = document.createElement('div'); card.className = 'w-card';
       const use = document.createElement('button'); use.type = 'button'; use.className = 'w-use';
@@ -726,7 +723,6 @@ async function main() {
       use.onclick = async () => {
         const q = clean(item.recipe);
         await Promise.all([loadPart(q.head), loadPart(q.body)]);
-        if (P[q.head]) finishPart(q.head); if (P[q.body]) finishPart(q.body);
         r = q; rebuild('full'); syncUI(); pushHist(); say(`已切換為「${item.name || '無名俠客'}」。`);
       };
       const del = document.createElement('button'); del.type = 'button'; del.className = 'w-del'; del.textContent = '×'; del.title = '移除';
@@ -758,14 +754,14 @@ async function main() {
     next.h = TALL[r.body] || 1;
     apply(next, 'full');
   };
-  $('#dice').onclick = () => {
-    const pool = allNames.filter(n => P[n]);
+  $('#dice').onclick = async () => {
     const pick = a => a[Math.random() * a.length | 0], rnd = (a, b) => +(a + Math.random() * (b - a)).toFixed(2);
     const n = clean({
-      name: r.name, head: pick(pool), body: pick(pool), weapon: pick(Object.keys(WEAPONS)), blade: pick(Object.keys(BLADES)),
+      name: r.name, head: pick(allNames), body: pick(allNames), weapon: pick(Object.keys(WEAPONS)), blade: pick(Object.keys(BLADES)),
       h: rnd(.9, 1.1), fat: rnd(.9, 1.2), sh: rnd(.92, 1.12), hs: rnd(.95, 1.15), fw: rnd(.95, 1.06), ws: rnd(.9, 1.15),
     });
     n.h = clamp(+(n.h * (TALL[n.body] || 1)).toFixed(2), SHAPE.h[1], SHAPE.h[2]);
+    const me = ++picked, ok = await Promise.all([loadPart(n.head), loadPart(n.body)]); if (me !== picked) return; if (!ok[0] || !ok[1]) return say('零件載入失敗，請檢查網路再試一次。');
     const hue = Math.random();
     Object.keys(palette(P, n)).filter(k => k.startsWith('cloth')).slice(0, 2).forEach((k, i) => n.col[k] = '#' + new THREE.Color().setHSL((hue + i * .45) % 1, .4, .3 + i * .2).getHexString());
     r = n; rebuild('full'); syncUI(); pushHist();
@@ -788,7 +784,6 @@ async function main() {
       if (!q) throw 0;
       const cleaned = clean(q);
       await Promise.all([loadPart(cleaned.head), loadPart(cleaned.body)]);
-      if (P[cleaned.head]) finishPart(cleaned.head); if (P[cleaned.body]) finishPart(cleaned.body);
       r = cleaned; rebuild('full'); syncUI(); pushHist(); say('已打開，可以接著改。');
     } catch { say('這個檔案不是從這裡輸出的人物，打不開。'); }
   }
@@ -801,11 +796,9 @@ async function main() {
 
   $('#slot').replaceChildren(...SLOTS.map(k => new Option(SLOT_LABEL(k), k)));
   const stash = async () => (await caches.open('x3d-try')).put('try.glb', new Response(await file()));
-  $('#back').onclick = async e => { // 捏過的人直接當主角帶回去；沒動過就單純回遊戲
-    if (!globalThis.caches || JSON.stringify(r) === JSON.stringify(fresh())) return;
-    e.preventDefault();
-    try { await stash(); location.href = 'index.html?try=hero'; } catch { say('暫存失敗，請先輸出模型。'); }
-  };
+  const play = async () => { try { await stash(); location.href = 'index.html?try=hero'; } catch { say('帶不進去：瀏覽器不給暫存，請先到「存檔」輸出模型。'); } };
+  $('#play').onclick = play;
+  $('#back').onclick = e => { if (globalThis.caches && JSON.stringify(r) !== JSON.stringify(fresh())) { e.preventDefault(); play(); } }; // 捏過的人直接當主角帶回去；沒動過就單純回遊戲
   $('#try').onclick = async () => {
     if (!globalThis.caches) return say('此環境不支援暫存預覽，請先輸出模型。');
     const w = open('', '_blank');
@@ -816,24 +809,25 @@ async function main() {
     } catch { w?.close(); say('暫存失敗，請先輸出模型。'); }
   };
 
+  // 書籤分頁
+  const showTab = t => {
+    document.querySelectorAll('#tabs [data-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === t));
+    document.querySelectorAll('.pane').forEach(p => p.hidden = p.dataset.pane !== t); $('#partFilter').hidden = t !== 'head' && t !== 'body';
+  };
+  document.querySelectorAll('#tabs [data-tab]').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+  showTab('head');
+
   // 動作與舞台按鈕
   document.querySelectorAll('#moves [data-m]').forEach(b => b.onclick = () => {
     move = b.dataset.m; T = 0;
     document.querySelectorAll('#moves [data-m]').forEach(q => q.setAttribute('aria-pressed', q === b));
   });
-  $('#face').onclick = () => { zoom = zoom > 1.4 ? 1 : 2.8; pitch = zoom > 1.4 ? .06 : .12; $('#face').setAttribute('aria-pressed', zoom > 1.4); };
+  $('#face').onclick = () => { zoom = zoom > 1.4 ? 1 : 2.5; pitch = .04; $('#face').setAttribute('aria-pressed', zoom > 1.4); };
   $('#spin').onclick = () => { autoSpin = !autoSpin; $('#spin').setAttribute('aria-pressed', autoSpin); };
   $('#night').onclick = () => {
-    nightMode = !nightMode; $('#night').setAttribute('aria-pressed', nightMode);
-    if (nightMode) {
-      scene.background.set('#141928'); sun.color.set('#84a9f0'); sun.intensity = 1.05;
-      hemi.color.set('#4c659c'); hemi.groundColor.set('#282535'); hemi.intensity = .85; lantern.intensity = 15; floorMat.color.set('#595c68');
-    } else {
-      scene.background.set('#2b2f3a'); sun.color.set('#fff'); sun.intensity = 2.4;
-      hemi.color.set('#dfeaff'); hemi.groundColor.set('#8a7a62'); hemi.intensity = 1.5; lantern.intensity = 0; floorMat.color.set('#8d8778');
-    }
+    nightMode = !nightMode; $('#night').setAttribute('aria-pressed', nightMode); paintSky();
   };
-  $('#camReset').onclick = () => { yaw = .35; pitch = .12; zoom = 1; autoSpin = false; $('#spin').setAttribute('aria-pressed', false); $('#face').setAttribute('aria-pressed', false); };
+  $('#camReset').onclick = () => { yaw = .4; pitch = .04; zoom = 1; autoSpin = false; $('#spin').setAttribute('aria-pressed', false); $('#face').setAttribute('aria-pressed', false); };
   $('#snap').onclick = () => {
     ensureFullTex(); renderFrame(0);
     renderer.domElement.toBlob(b => {
@@ -856,7 +850,7 @@ async function main() {
     const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
     prev.x = e.clientX; prev.y = e.clientY;
     if (ptrs.size === 1) {
-      yaw -= dx * .01; pitch = clamp(pitch + dy * .006, -.32, .62);
+      yaw -= dx * .01; pitch = clamp(pitch + dy * .005, -.1, .45);
     } else if (ptrs.size === 2) {
       const [a, b] = [...ptrs.values()], dist = Math.hypot(a.x - b.x, a.y - b.y);
       if (pinchDist > 0) zoom = clamp(zoom * (dist / pinchDist), .8, 3.6);
@@ -873,30 +867,18 @@ async function main() {
   $('#load').remove();
   requestAnimationFrame(draw);
 
-  // 背景分批載入其餘零件與產生縮圖（每次並發 3 個，不卡主執行緒）
-  const rest = allNames.filter(n => !P[n]);
-  (async () => {
-    for (let i = 0; i < rest.length; i += 3) {
-      const batch = rest.slice(i, i + 3);
-      await Promise.all(batch.map(async n => {
-        const ok = await loadPart(n);
-        if (ok) { await new Promise(res => requestAnimationFrame(res)); finishPart(n); }
-        else removeMissingPart(n);
-      }));
-    }
-  })();
+  scenery();
 
   window.__maker = {
     P, get r() { return r; },
     set: async o => {
       const next = clean({ ...r, ...o });
       await Promise.all([loadPart(next.head), loadPart(next.body)]);
-      if (P[next.head]) finishPart(next.head); if (P[next.body]) finishPart(next.body);
       r = next; rebuild('full'); syncUI(); pushHist();
     },
-    view: (y, z, m, p = .12) => { yaw = y; zoom = z; pitch = p; if (m) { move = m; T = 0; document.querySelectorAll('#moves [data-m]').forEach(q => q.setAttribute('aria-pressed', q.dataset.m === m)); } },
+    view: (y, z, m, p = .04) => { yaw = y; zoom = z; pitch = p; if (m) { move = m; T = 0; document.querySelectorAll('#moves [data-m]').forEach(q => q.setAttribute('aria-pressed', q.dataset.m === m)); } },
     file, assemble: q => assemble(P, clean(q)), undo: () => jumpHist(-1), redo: () => jumpHist(1),
-    ensureAll: () => Promise.all(allNames.map(async n => { if (await loadPart(n)) finishPart(n); })),
+    ensureAll: () => Promise.all(allNames.map(loadPart)),
   };
 }
-if (globalThis.document) main();
+if (globalThis.document?.querySelector('#panel')) main();

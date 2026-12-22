@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<!-- 開發用：parts/ 或兵器有增減時開這一頁，把三張圖存回 parts/（heads.webp、figures.webp、weapons.webp） -->
+<html lang="zh-Hant"><head><meta charset="utf-8"><title>捏人縮圖產生器</title>
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
+<style>body { background: #e9dec5; font: 16px serif; } canvas { max-width: 100%; display: block; margin: 12px 0; }</style></head><body>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from './vendor/jsm/loaders/GLTFLoader.js';
+import { NAMES, WEAPONS, assemble, clean, paintRegion, readPart } from './src/maker.js';
+const names = Object.keys(NAMES), P = {}, loader = new GLTFLoader();
+await Promise.all(names.map(async n => {
+  P[n] = readPart(await loader.loadAsync(`parts/${n}.glb`));
+}));
+const R = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true }); R.setClearAlpha(0);
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(20, 1, .1, 20), key = new THREE.DirectionalLight('#fff2dc', 2), rim = new THREE.DirectionalLight('#cfe0ff', 1.2);
+key.position.set(2, 3, 4); rim.position.set(-3, 2, -3); scene.add(key, rim, new THREE.HemisphereLight('#f4f0ff', '#a08c70', 1.5));
+function person(r, only) { // only：只留兵器
+  const q = assemble(P, r), cv = document.createElement('canvas'), g = new THREE.BufferGeometry(), t = new THREE.CanvasTexture(cv);
+  paintRegion(P, r, cv, 1024, {}); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  for (const [k, a, n] of [['position', 'POSITION', 3], ['normal', 'NORMAL', 3], ['uv', 'TEXCOORD_0', 2]]) g.setAttribute(k, new THREE.BufferAttribute(q.attr[a], n));
+  const body = P[r.body].body.index.length + P[r.head].head.index.length; g.setIndex(new THREE.BufferAttribute(only ? q.index.slice(body) : q.index, 1));
+  return new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: t, side: only ? THREE.DoubleSide : THREE.FrontSide }));
+}
+function sheet(id, list, w, h, setup) {
+  const cv = Object.assign(document.createElement('canvas'), { id, width: w * list.length, height: h }), x = cv.getContext('2d');
+  R.setSize(w, h, false); cam.aspect = w / h;
+  list.forEach((k, i) => { const m = setup(k); if (m) { scene.add(m); cam.updateProjectionMatrix(); R.render(scene, cam); x.drawImage(R.domElement, i * w, 0); scene.remove(m); } });
+  document.body.append(id, cv);
+}
+function fit(g) { g.updateMatrixWorld(true); const s = new THREE.Box3().setFromObject(g).getSize(new THREE.Vector3()), d = Math.max(s.x, s.y) * .54 / Math.tan(Math.PI / 18); cam.position.set(0, 0, d + .3); cam.lookAt(0, 0, 0); return g; }
+const own = n => person(clean({ head: n, body: n, weapon: 'none' }));
+sheet('heads', names, 176, 176, n => { const y = P[n].ex.neck[1] + .09; cam.position.set(.5, y + .06, 1.62); cam.lookAt(0, y, 0); return own(n); });
+sheet('figures', names, 160, 240, n => { cam.position.set(1.7, 1.25, 6); cam.lookAt(0, 1.03, 0); return own(n); });
+sheet('weapons', Object.keys(WEAPONS), 176, 176, k => {
+  if (k === 'none') return null; const m = person(clean({ weapon: k === 'dual' ? 'sword' : k === 'daggers' ? 'daggers' : k, blade: 'steel' }), true), g = new THREE.Group();
+  m.geometry = m.geometry.toNonIndexed(); m.geometry.center(); m.rotation.set(0, Math.PI / 2, 0); g.add(m); g.rotation.set(0, 0, k === 'fan' ? Math.PI / 2 : k === 'bow' ? .5 : Math.PI / 4); 
+  if (k === 'dual' || k === 'daggers') { const h = new THREE.Group(), n = g.clone(); n.rotation.z = Math.PI * .75; h.add(g, n); h.updateMatrixWorld(true); return fit(h); }
+  return fit(g);
+});
+window.ready = true;
+</script></body></html>
