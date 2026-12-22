@@ -22,7 +22,7 @@ function fresh(hero) { S = createSim({ world, hero, meta: save.up, level: L }); 
 
 // ── 對話 ────────────────────────────────────────────────────────────
 function talk(lines, then, opts) { dlg = { lines, i: 0, then, opts, at: performance.now() }; show('#dlg'); line(); }
-function line() { const [w, t] = dlg.lines[dlg.i]; $('#dlg h4').textContent = w === 'me' ? HEROES[S.hero].name : WHO[w]; $('#dlg p').textContent = t; const o = $('#dlg .opts'); o.replaceChildren(); if (dlg.opts && dlg.i === dlg.lines.length - 1) for (const [t, f] of dlg.opts) o.append(el('button', { textContent: t, onclick: e => { e.stopPropagation(); closeDlg(); f(); } })); }
+function line() { const [w, t] = dlg.lines[dlg.i]; $('#dlg h4').textContent = w === 'me' ? (view.customHero?.name || HEROES[S.hero].name) : WHO[w]; $('#dlg p').textContent = t; const o = $('#dlg .opts'); o.replaceChildren(); if (dlg.opts && dlg.i === dlg.lines.length - 1) for (const [t, f] of dlg.opts) o.append(el('button', { textContent: t, onclick: e => { e.stopPropagation(); closeDlg(); f(); } })); }
 function nextLine() { if (!dlg || performance.now() - dlg.at < 160) return; sfx.click(); if (dlg.i < dlg.lines.length - 1) { dlg.i++; dlg.at = performance.now(); line(); } else if (!dlg.opts) { const f = dlg.then; closeDlg(); f?.(); } }
 function closeDlg() { dlg = null; show('#dlg', false); }
 function skipDlg() { if (dlg && !dlg.opts) { const f = dlg.then; closeDlg(); f?.(); } else if (dlg) { dlg.i = dlg.lines.length - 1; line(); } }
@@ -177,7 +177,7 @@ function pickLevel(k) {
   $('#levels').replaceChildren(...ORDER.map(q => { const b = btn(open(q) ? LEVELS[q].name : LEVELS[q].name + '　未解鎖', () => pickLevel(q), q === L.id ? 'on' : ''); b.disabled = !open(q); if (!open(q)) b.title = '先通關' + LEVELS[ORDER[ORDER.indexOf(q) - 1]].name; return b; }));
   pickHero(save.hero);
 }
-function pickHero(k) { save.hero = k; persist(); fresh(k); const h = HEROES[k], b = save.best[bestKey(k, L.id)]; $('#heroes').replaceChildren(...Object.entries(HEROES).map(([q, v]) => btn(v.name, () => pickHero(q), q === k ? 'on' : ''))); $('#hinfo').replaceChildren(el('b', { textContent: h.title }), el('br'), h.desc, el('br'), el('b', { textContent: '絕招 ' + h.ult }), '　' + h.ultDesc, ...(b?.t ? [el('br'), `最佳 ${fmt(b.t)}，斬敵 ${b.k}${b.win ? '，已通關' : ''}`] : [])); }
+function pickHero(k) { save.hero = k; persist(); fresh(k); const h = HEROES[k], b = save.best[bestKey(k, L.id)]; $('#heroes').replaceChildren(...Object.entries(HEROES).map(([q, v]) => btn(v.name, () => pickHero(q), q === k ? 'on' : ''))); $('#hinfo').replaceChildren(el('b', { textContent: h.title }), el('br'), h.desc, el('br'), el('b', { textContent: '絕招 ' + h.ult }), '　' + h.ultDesc, ...(b?.t ? [el('br'), `最佳 ${fmt(b.t)}，斬敵 ${b.k}${b.win ? '，已通關' : ''}`] : []), ...(view.customHero ? [el('br'), el('b', { textContent: `自創外觀：${view.customHero.name || '無名俠客'}` }), '　', btn('還原原版外觀', () => { view.clearCustomHero(); history.replaceState(null, '', 'index.html'); pickHero(k); })] : [])); }
 function toTitle() { mode = 'title'; show('#end', false); show('#hud', false); show('#title'); pickLevel(L.id); music('calm'); }
 function start() { mode = 'play'; fresh(save.hero); S.p.yaw = Math.PI; S.peace = true; snap = true; show('#title', false); show('#hud'); hudSlots(); music('calm'); talk(STORY[L.id].hero[S.hero], () => { S.peace = false; music('battle'); banner(L.intro); sfx.gong(); }); }
 $('#go').onclick = () => { unlock(); sfx.click(); start(); }; $('#bMeta').onclick = () => { unlock(); sfx.click(); metaScreen(); };

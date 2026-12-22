@@ -55,8 +55,16 @@ export async function createView(canvas, world0, level0, onProgress) {
   // ── 載入 ──
   // 換模型時 ?v= 加一，免得瀏覽器拿快取的舊檔
   const loader = new GLTFLoader(), lib = {}; let done = 0; const all = [...PEOPLE, ...THINGS];
-  const tryName = new URLSearchParams(location.search).get('try'); // 捏人頁面的「在遊戲裡試」：用剛捏好的模型代替這個角色
+  const tryName = new URLSearchParams(location.search).get('try'); // 捏人頁面的「在遊戲裡試」：用剛捏好的模型代替這個角色（'hero' 代替主角）
   const tryBuf = tryName && globalThis.caches ? await caches.open('x3d-try').then(c => c.match('try.glb')).then(r => r?.arrayBuffer()).catch(() => null) : null;
+  let customHero = null;
+  if (tryName === 'hero' && tryBuf) {
+    try {
+      const g = await loader.parseAsync(tryBuf.slice(0), ''); g.scene.updateMatrixWorld(true); lib.custom_hero = [];
+      g.scene.traverse(o => { if (o.isMesh) lib.custom_hero.push({ name: o.name.replace(/[._]?\d*$/, ''), geo: o.geometry, pos: o.position.clone(), map: o.material.map, ...o.userData }); });
+      if (lib.custom_hero.length) customHero = { name: lib.custom_hero[0].recipe?.name || '', bow: !!lib.custom_hero[0].bow };
+    } catch {}
+  }
   await Promise.all(all.map(async n => { const g = await (n === tryName && tryBuf ? loader.parseAsync(tryBuf.slice(0), '') : loader.loadAsync(`assets/${n}.glb?v=8`)); g.scene.updateMatrixWorld(true); lib[n] = []; g.scene.traverse(o => { if (o.isMesh) lib[n].push({ name: o.name.replace(/[._]?\d*$/, ''), geo: o.geometry, pos: o.position.clone(), map: o.material.map, ...o.userData }); }); onProgress(++done / all.length); }));
   const geo = n => lib[n][0].geo;
   const rigs = {};
@@ -171,7 +179,7 @@ export async function createView(canvas, world0, level0, onProgress) {
   const crowds = {};
   const qB = new THREE.Quaternion(), qP = new THREE.Quaternion(), base = new THREE.Matrix4(), col = new THREE.Color();
   function bentCrowd(n) {
-    const { geo: g, map, joint, bow = n === 'archer', scale: size = 1 } = lib[n][0], cap = MOBS[n] ? 230 : 6, act = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute('aAct', act);
+    const { geo: g, map, joint, bow = n === 'archer', scale: size = 1 } = lib[n][0], cap = MOBS[n] ? 230 : n === 'custom_hero' ? 12 : 6, act = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute('aAct', act);
     const patch = bendPatch(joint, bow);
     const mat = new THREE.MeshToonMaterial({ map, gradientMap: ramp }), depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
     mat.onBeforeCompile = s => { patch(s); charMat.onBeforeCompile(s); }; depth.onBeforeCompile = patch; mat.customProgramCacheKey = () => 'bent_toon'; depth.customProgramCacheKey = () => 'bent_depth';
@@ -179,6 +187,7 @@ export async function createView(canvas, world0, level0, onProgress) {
     return { n: 0, cap, act, im, size };
   }
   for (const n of PEOPLE) crowds[n] = bentCrowd(n);
+  if (customHero) crowds.custom_hero = bentCrowd('custom_hero');
   // 骨架主角：角度以「模型座標」下達，turn() 換算成各骨頭的本地旋轉
   function spawn(r) {
     const root = clone(r.src), mats = [], meshes = [], b = {}; root.updateMatrixWorld(true);
@@ -327,10 +336,11 @@ export async function createView(canvas, world0, level0, onProgress) {
     const P = S.p, title = o.title;
     daylight(title ? 0 : S.t);
     // 主角
+    const heroKey = customHero ? 'custom_hero' : S.hero;
     const visible = !(P.inv > 0 && P.dash <= 0 && P.ult <= 0 && Math.sin(time * 45) > .55);
-    if (visible) person(S.hero, { x: P.x, z: P.z, yaw: P.atk > .5 && P.aim !== undefined ? P.aim : P.yaw, phase: P.phase, amp: P.dash > 0 ? 1.4 : P.moving && !title ? 1 : 0, atk: P.atk, lean: P.dash > 0 ? .45 : 0, flash: P.flash * .6, time, scale: 1.08, raise: P.ult > 0 && S.hero !== 'dongfang' ? .8 : 0 });
-    let lastG = null; if (rigs[S.hero]) for (let i = corpses.length; i--;) if (corpses[i].ghost) { lastG = corpses[i]; break; } // 骨架主角的殘影拉開間距，才不會疊成一條
-    if (P.dash > 0 && !o.paused && !(lastG && Math.hypot(lastG.x - P.x, lastG.z - P.z) < 1)) { corpses.push({ ghost: S.hero, x: P.x, z: P.z, yaw: P.yaw, phase: P.phase, t: 0 }); }
+    if (visible) person(heroKey, { x: P.x, z: P.z, yaw: P.atk > .5 && P.aim !== undefined ? P.aim : P.yaw, phase: P.phase, amp: P.dash > 0 ? 1.4 : P.moving && !title ? 1 : 0, atk: customHero?.bow ? 0 : P.atk, lean: P.dash > 0 ? .45 : 0, flash: P.flash * .6, time, scale: customHero ? 1.05 : 1.08, raise: P.ult > 0 && S.hero !== 'dongfang' ? .8 : (customHero?.bow && P.atk > 0 ? Math.min(1, P.atk * 1.4) : 0) });
+    let lastG = null; for (let i = corpses.length; i--;) if (corpses[i].ghost) { lastG = corpses[i]; break; } // 殘影拉開間距，才不會疊成一條
+    if (P.dash > 0 && !o.paused && !(lastG && Math.hypot(lastG.x - P.x, lastG.z - P.z) < 1)) { corpses.push({ ghost: heroKey, x: P.x, z: P.z, yaw: P.yaw, phase: P.phase, t: 0 }); }
     // NPC
     for (const k0 in level.npcs) { const k = npcModel(k0, S.hero), [x, z] = t2w(...level.npcs[k0]), near = Math.hypot(P.x - x, P.z - z) < 7; person(k, { x, z, yaw: near ? Math.atan2(P.x - x, P.z - z) : level.npcs[k0][2], time: time + level.npcs[k0][0], scale: rigs[k] ? 1.08 : 1 }); }
     // 敵人
@@ -402,6 +412,6 @@ export async function createView(canvas, world0, level0, onProgress) {
   }
   function project(x, y, z) { pr.set(x, y, z).project(cam); return [(pr.x + 1) / 2 * innerWidth, (1 - pr.y) / 2 * innerHeight, pr.z < 1]; }
   // 暖機：先在地底把每種人物畫一次，首領現身時才不會因編譯著色器卡住
-  setLevel(world0, level0); resize(); sun.position.set(13, 30, -9); for (const n of [...RIGGED, ...PEOPLE]) person(n, { x: 0, y: -50, z: 0, yaw: 0 }); decal('circle', 0, -50, 0, 1, 1, 0, '#fff'); flushPeople(); flushDecals(); composer.render(0);
-  return { draw, project, fx, renderer, setLevel, reset: () => { bolts.length = arcs.length = corpses.length = sparks.length = slashes.length = rings.length = 0; lotus = null; } };
+  setLevel(world0, level0); resize(); sun.position.set(13, 30, -9); for (const n of [...RIGGED, ...PEOPLE, ...(customHero ? ['custom_hero'] : [])]) person(n, { x: 0, y: -50, z: 0, yaw: 0 }); decal('circle', 0, -50, 0, 1, 1, 0, '#fff'); flushPeople(); flushDecals(); composer.render(0);
+  return { draw, project, fx, renderer, setLevel, get customHero() { return customHero; }, clearCustomHero: () => { customHero = null; }, reset: () => { bolts.length = arcs.length = corpses.length = sparks.length = slashes.length = rings.length = 0; lotus = null; } };
 }

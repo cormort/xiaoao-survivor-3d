@@ -9,35 +9,136 @@
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
 <style>
 canvas#gl { inset: 0 auto auto 0; width: auto; height: auto; cursor: grab; touch-action: none; }
-#panel { position: fixed; inset: 0 0 0 auto; width: 400px; padding: 18px 20px 28px; overflow-y: auto; touch-action: pan-y; background: #1b1c25; border-left: 1px solid rgba(220, 180, 105, .35); }
-#panel h1 { font-size: 34px; } #panel h2 { font: 20px/1.3 var(--font); color: var(--gold); margin: 22px 0 8px; }
-#name { width: 100%; margin-top: 10px; font: 18px/1.4 var(--font); color: var(--paper); background: #12131a; border: 1px solid rgba(220, 180, 105, .45); border-radius: 3px; padding: .35em .6em; user-select: text; -webkit-user-select: text; }
-.grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; } .grid button { padding: 0 0 4px; font-size: 14px; line-height: 1.4; overflow: hidden; } .grid img { display: block; width: 100%; aspect-ratio: 1; }
-.opts { display: flex; flex-wrap: wrap; gap: 8px; } .opts button { padding: .3em .9em; } #blade { margin-top: 8px; } #blade button { border-bottom: 3px solid var(--c); }
-#panel button[aria-pressed=true], #moves button[aria-pressed=true] { background: #7c2a24; border-color: #f0b89c; }
-#shape label { display: grid; grid-template-columns: 4em 1fr 3.2em; gap: 10px; align-items: center; } #shape input { width: 100%; accent-color: var(--gold); touch-action: pan-y; } #shape output { text-align: right; font-variant-numeric: tabular-nums; }
-#cols { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px 8px; } #cols label { display: grid; justify-items: center; font-size: 14px; cursor: pointer; } #cols input { width: 100%; height: 38px; padding: 0; border: 1px solid rgba(241, 232, 214, .35); border-radius: 3px; background: none; cursor: pointer; }
-#moves { position: fixed; left: 20px; bottom: 20px; display: flex; gap: 8px; } #moves button { padding: .3em 1em; }
-#out { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 24px; } #out .main { font-size: 20px; padding: .4em; grid-column: 1 / -1; } #out label.b { text-align: center; border: 1px solid rgba(220, 180, 105, .45); border-radius: 3px; padding: .45em; cursor: pointer; } #out label.b:focus-within { border-color: var(--gold); } #out input[type=file] { position: absolute; opacity: 0; width: 1px; height: 1px; }
-#trial { display: flex; gap: 8px; align-items: center; margin-top: 8px; } #trial select { flex: 1; min-width: 0; font: inherit; color: var(--paper); background: #12131a; border: 1px solid rgba(220, 180, 105, .45); border-radius: 3px; padding: .45em; } #trial button { padding: .45em .9em; white-space: nowrap; } #msg { min-height: 1.6em; margin-top: 10px; color: var(--mute); }
-@media (max-width: 820px) { #panel { inset: 50% 0 0 0; width: auto; border-left: 0; border-top: 1px solid rgba(220, 180, 105, .35); } #moves { bottom: calc(50% + 10px); left: 10px; } }
+canvas#gl:active { cursor: grabbing; }
+#panel { position: fixed; inset: 0 0 0 auto; width: 416px; padding: 16px 20px 28px; overflow-y: auto; touch-action: pan-y; background: #1b1c25; border-left: 1px solid rgba(220, 180, 105, .35); }
+.top { display: flex; align-items: center; gap: 6px; }
+.top h1 { font-size: 32px; margin-right: auto; }
+.top a.b, .top button { padding: .28em .65em; font-size: 14px; line-height: 1.4; text-decoration: none; color: var(--paper); background: rgba(20, 20, 26, .72); border: 1px solid rgba(220, 180, 105, .45); border-radius: 3px; }
+.top a.b:hover { background: rgba(60, 48, 34, .9); border-color: var(--gold); }
+#panel h2 { font: 19px/1.3 var(--font); color: var(--gold); margin: 20px 0 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.name-row { display: flex; gap: 6px; margin-top: 10px; }
+#name { flex: 1; min-width: 0; font: 18px/1.4 var(--font); color: var(--paper); background: #12131a; border: 1px solid rgba(220, 180, 105, .45); border-radius: 3px; padding: .3em .6em; user-select: text; -webkit-user-select: text; }
+#share { padding: .3em .75em; font-size: 14px; white-space: nowrap; }
+.tabs { display: flex; gap: 5px; margin-bottom: 8px; flex-wrap: wrap; align-items: center; }
+.tabs button { padding: .18em .65em; font-size: 13px; border-color: rgba(220, 180, 105, .3); }
+.tabs button[aria-pressed=true] { background: #2c3c5e; border-color: #9cc3f0; }
+.sync-lbl { margin-left: auto; font-size: 13px; color: var(--mute); display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.sync-lbl input { accent-color: var(--gold); }
+.grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.grid button { padding: 0 0 4px; font-size: 13px; line-height: 1.35; overflow: hidden; display: flex; flex-direction: column; align-items: stretch; }
+.grid img { display: block; width: 100%; aspect-ratio: 1; background: #252834; object-fit: cover; }
+.grid button.pending { opacity: .6; }
+.grid button.pending img { opacity: .25; }
+.opts { display: flex; flex-wrap: wrap; gap: 7px; }
+.opts button { padding: .28em .82em; font-size: 15px; }
+#blade { margin-top: 8px; align-items: center; }
+#blade button { border-bottom: 3px solid var(--c); }
+#blade .blade-custom { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; color: var(--mute); border: 1px solid rgba(220, 180, 105, .4); border-radius: 3px; padding: 2px 7px 2px 4px; cursor: pointer; }
+#blade .blade-custom input { width: 22px; height: 22px; border: 0; padding: 0; background: none; cursor: pointer; }
+#panel button[aria-pressed=true], #moves button[aria-pressed=true], #stageTools button[aria-pressed=true] { background: #7c2a24; border-color: #f0b89c; }
+.tabs button[aria-pressed=true] { background: #2c3c5e; border-color: #9cc3f0; }
+#shape { display: grid; gap: 6px; }
+#shape label { display: grid; grid-template-columns: 3.6em 1fr 3.2em; gap: 10px; align-items: center; font-size: 15px; }
+#shape input { width: 100%; accent-color: var(--gold); touch-action: pan-y; }
+#shape output { text-align: right; font-variant-numeric: tabular-nums; font-size: 14px; color: var(--mute); }
+#cols { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px 8px; }
+.col-cell { position: relative; display: grid; justify-items: center; gap: 3px; font-size: 13px; }
+.col-cell input { width: 100%; height: 36px; padding: 0; border: 1px solid rgba(241, 232, 214, .35); border-radius: 3px; background: none; cursor: pointer; }
+.col-cell.active input { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold); }
+.col-cell .rst { position: absolute; top: -6px; right: -4px; width: 18px; height: 18px; padding: 0; font-size: 11px; line-height: 16px; border-radius: 50%; background: #14141a; border-color: rgba(220, 180, 105, .6); }
+#swatches { margin-top: 10px; padding: 8px 10px; background: rgba(12, 13, 20, .65); border: 1px solid rgba(220, 180, 105, .25); border-radius: 3px; }
+#swatches .sw-head { font-size: 12px; color: var(--mute); margin-bottom: 6px; display: flex; justify-content: space-between; }
+#swatches .sw-row { display: flex; flex-wrap: wrap; gap: 6px; }
+#swatches .sw { width: 26px; height: 26px; padding: 0; border-radius: 3px; border: 1px solid rgba(241, 232, 214, .4); }
+#swatches .sw:hover { transform: scale(1.12); border-color: #fff; }
+#wardrobe-bar { display: flex; gap: 6px; align-items: center; }
+#wardrobe-bar button { padding: .2em .7em; font-size: 13px; }
+#wardrobe { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.w-empty { grid-column: 1 / -1; font-size: 13px; color: var(--mute); padding: 6px 0; }
+.w-card { position: relative; display: flex; flex-direction: column; border: 1px solid rgba(220, 180, 105, .35); border-radius: 3px; background: #13141c; overflow: hidden; }
+.w-card button.w-use { padding: 0 0 4px; border: 0; background: none; font-size: 13px; line-height: 1.3; }
+.w-card img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; background: #222531; }
+.w-card button.w-del { position: absolute; top: 3px; right: 3px; width: 20px; height: 20px; padding: 0; font-size: 12px; line-height: 18px; background: rgba(20, 20, 26, .82); border-color: rgba(220, 180, 105, .45); }
+#moves { position: fixed; left: 20px; bottom: 20px; display: flex; gap: 8px; flex-wrap: wrap; }
+#moves button, #stageTools button { padding: .3em .9em; font-size: 15px; }
+#stageTools { position: fixed; left: 20px; top: 18px; display: flex; gap: 8px; flex-wrap: wrap; }
+#out { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 22px; }
+#out .main { font-size: 20px; padding: .4em; grid-column: 1 / -1; }
+#out label.b { text-align: center; border: 1px solid rgba(220, 180, 105, .45); border-radius: 3px; padding: .45em; cursor: pointer; background: rgba(20, 20, 26, .72); }
+#out label.b:hover, #out label.b:focus-within { border-color: var(--gold); background: rgba(60, 48, 34, .9); }
+#out input[type=file] { position: absolute; opacity: 0; width: 1px; height: 1px; }
+#trial { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+#trial select { flex: 1; min-width: 0; font: inherit; color: var(--paper); background: #12131a; border: 1px solid rgba(220, 180, 105, .45); border-radius: 3px; padding: .45em; }
+#trial button { padding: .45em .9em; white-space: nowrap; }
+#msg { min-height: 1.6em; margin-top: 10px; color: var(--mute); font-size: 14px; }
+#dropHint { position: fixed; inset: 12px; pointer-events: none; display: grid; place-items: center; border: 2px dashed var(--gold); background: rgba(16, 18, 26, .72); font: 28px var(--font); color: var(--gold); z-index: 20; }
+@media (max-width: 820px) {
+  #panel { inset: 48% 0 0 0; width: auto; border-left: 0; border-top: 1px solid rgba(220, 180, 105, .35); padding: 12px 14px 24px; }
+  #moves { bottom: calc(52% + 10px); left: 10px; gap: 6px; }
+  #moves button, #stageTools button { padding: .24em .68em; font-size: 14px; }
+  #stageTools { top: 10px; left: 10px; gap: 6px; }
+}
 </style>
 </head>
 <body>
-<canvas id="gl" aria-label="人物預覽，左右拖曳可以轉動"></canvas>
-<div id="moves"><button data-m="idle" aria-pressed="true">站</button><button data-m="walk" aria-pressed="false">走</button><button data-m="hit" aria-pressed="false">出招</button><button id="face" aria-pressed="false">看臉</button></div>
+<canvas id="gl" aria-label="人物預覽，拖曳可以轉動、雙指或滾輪縮放、雙擊重置視角"></canvas>
+<div id="stageTools">
+  <button id="spin" aria-pressed="false" title="自動旋轉">自轉</button>
+  <button id="night" aria-pressed="false" title="切換日夜燈光">月夜</button>
+  <button id="snap" title="保存人物截圖 PNG">拍照</button>
+  <button id="camReset" title="重置視角">正視</button>
+</div>
+<div id="moves">
+  <button data-m="idle" aria-pressed="true">站</button>
+  <button data-m="walk" aria-pressed="false">走</button>
+  <button data-m="hit" aria-pressed="false">出招</button>
+  <button id="face" aria-pressed="false">看臉</button>
+</div>
 <main id="panel">
-  <h1>捏人</h1>
-  <input id="name" maxlength="24" placeholder="取個名字" aria-label="名字">
-  <h2>頭</h2><div id="head" class="grid"></div>
-  <h2>身體</h2><div id="body" class="grid"></div>
-  <h2>兵器</h2><div id="weapon" class="opts"></div><div id="blade" class="opts"></div>
-  <h2>體型</h2><div id="shape"></div>
-  <h2>顏色</h2><div id="cols"></div>
-  <div id="out"><button id="dice">隨機</button><button id="reset">體型顏色還原</button><button id="save" class="main">輸出模型</button><label class="b" style="grid-column: 1 / -1">打開做過的人物<input type="file" id="open" accept=".glb"></label></div>
+  <div class="top">
+    <h1>捏人</h1>
+    <button id="undo" disabled title="撤銷 (Ctrl+Z)">↶</button>
+    <button id="redo" disabled title="重做 (Ctrl+Shift+Z)">↷</button>
+    <a class="b" href="index.html">回遊戲</a>
+  </div>
+  <div class="name-row">
+    <input id="name" maxlength="24" placeholder="取個名字" aria-label="名字">
+    <button id="share" title="複製分享連結">分享</button>
+  </div>
+  <h2>頭</h2>
+  <div id="partFilter" class="tabs">
+    <button data-cat="all" aria-pressed="true">全部</button>
+    <button data-cat="sect" aria-pressed="false">同門</button>
+    <button data-cat="boss" aria-pressed="false">高手</button>
+    <button data-cat="folk" aria-pressed="false">江湖</button>
+    <label class="sync-lbl" title="點選頭或身體時同時換成同角色整套"><input type="checkbox" id="syncSet"> 整套</label>
+  </div>
+  <div id="head" class="grid"></div>
+  <h2>身體</h2>
+  <div id="body" class="grid"></div>
+  <h2>兵器</h2>
+  <div id="weapon" class="opts"></div>
+  <div id="blade" class="opts"></div>
+  <h2>體型</h2>
+  <div id="shape"></div>
+  <h2>顏色</h2>
+  <div id="cols"></div>
+  <div id="swatches" hidden>
+    <div class="sw-head"><span id="swTitle">推薦色票</span><span>點選套用</span></div>
+    <div id="swRow" class="sw-row"></div>
+  </div>
+  <h2>名錄<span id="wardrobe-bar"><button id="saveSlot">收入名錄</button></span></h2>
+  <div id="wardrobe"></div>
+  <div id="out">
+    <button id="dice">隨機</button>
+    <button id="reset">體型顏色還原</button>
+    <button id="save" class="main">輸出模型</button>
+    <label class="b" style="grid-column: 1 / -1">打開做過的人物（或直接拖曳 .glb 進視窗）<input type="file" id="open" accept=".glb"></label>
+  </div>
   <div id="trial"><span>代替</span><select id="slot" aria-label="代替遊戲裡的誰"></select><button id="try">在遊戲裡試</button></div>
   <p id="msg" role="status"></p>
 </main>
+<div id="dropHint" hidden>放開即可載入人物 .glb</div>
 <div id="load"><span>備料中</span><div><i></i></div></div>
 <script type="module" src="src/maker.js"></script>
 </body>
