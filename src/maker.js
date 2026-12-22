@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from './../vendor/jsm/loaders/GLTFLoader.js';
 import { bendPatch, bendUniforms } from './bend.js';
+import { showFail } from './fail.js';
 
 export const NAMES = {
   linghu: '令狐沖', yingying: '任盈盈', dongfang: '東方不敗',
@@ -881,4 +882,4 @@ async function main() {
     ensureAll: () => Promise.all(allNames.map(loadPart)),
   };
 }
-if (globalThis.document?.querySelector('#panel')) main();
+if (globalThis.document?.querySelector('#panel')) main().catch(showFail);

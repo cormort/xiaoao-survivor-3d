@@ -2,6 +2,7 @@ import { makeWorld, createSim, HEROES, WEAPONS, PASSIVES, META, metaCost, MAX_LV
 import { createView, npcModel } from './render.js';
 import { LEVELS, ORDER, mapOf } from './levels.js';
 import { WHO, STORY, BOSS_LINE, CAST } from './story.js';
+import { showFail } from './fail.js';
 import { music, tickMusic, unlock, duck, sfx, vol, nowPlaying } from './audio.js';
 
 const $ = s => document.querySelector(s), el = (t, o = {}, ...c) => { const e = Object.assign(document.createElement(t), o); e.append(...c); return e; };
@@ -9,11 +10,11 @@ const show = (id, v = true) => $(id).hidden = !v, fmt = t => `${t / 60 | 0}`.pad
 const save = (() => { try { return { silver: 0, up: {}, best: {}, hero: 'linghu', ...JSON.parse(localStorage.x3d_save || '{}') }; } catch { return { silver: 0, up: {}, best: {}, hero: 'linghu' }; } })();
 const persist = () => { try { localStorage.x3d_save = JSON.stringify(save); } catch {} };
 
-const base = await fetch('assets/map.json').then(r => { if (!r.ok) throw new Error('地圖讀取失敗'); return r.json(); }).then(d => d.grid).catch(e => { $('#load b').textContent = '載入失敗：' + e.message; throw e; });
+const base = await fetch('assets/map.json').then(r => { if (!r.ok) throw new Error('地圖讀取失敗'); return r.json(); }).then(d => d.grid).catch(showFail);
 // 通關某關才開下一關；舊存檔的華山通關紀錄在 best[主角].win
 const bestKey = (hero, k) => k === 'huashan' ? hero : hero + '@' + k, cleared = k => Object.keys(HEROES).some(h => save.best[bestKey(h, k)]?.win), open = k => !!LEVELS[k] && (k === ORDER[0] || cleared(ORDER[ORDER.indexOf(k) - 1]));
 let L = LEVELS[open(save.level) ? save.level : ORDER[0]], world = makeWorld(mapOf(L, base)), T = STORY[L.id].T;
-const view = await createView($('#gl'), world, L, p => $('#load i').style.width = p * 100 + '%').catch(e => { $('#load b').textContent = '載入失敗：' + e.message; throw e; });
+const view = await createView($('#gl'), world, L, p => $('#load i').style.width = p * 100 + '%').catch(showFail);
 const { fx } = view, K = fx.K;
 
 let S, mode = 'title', flags = {}, dlg = null, cine = null, snap = false, banked = 0, endGen = 0, mapTick = 0;
