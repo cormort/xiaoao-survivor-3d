@@ -369,7 +369,10 @@ export async function createView(canvas, world0, level0, hero0, onProgress) {
   // ── 每幀 ──
   let cineK = 0; const look = V(0, 0, 0), camOff = V(1, 1.28, 1).normalize(); let zoom = 27, showGate = false;
   const pr = V(0, 0, 0);
-  function resize() { const w = innerWidth, h = innerHeight, d = Math.min(devicePixelRatio, 1.5); renderer.setPixelRatio(d); renderer.setSize(w, h, false); composer.setPixelRatio(d); composer.setSize(w, h); cam.aspect = w / h; cam.fov = w < h ? 46 : 32; cam.updateProjectionMatrix(); occ.uRes.value.set(w * d, h * d); }
+  // 省電模式：解析度降到一倍、關光暈、陰影貼圖減半（幀率在 game.js 降）
+  let eco = false;
+  function setEco(on) { eco = on; bloom.enabled = !on; sun.shadow.mapSize.setScalar(on ? 1024 : 2048); sun.shadow.map?.dispose(); sun.shadow.map = null; resize(); }
+  function resize() { const w = innerWidth, h = innerHeight, d = Math.min(devicePixelRatio, eco ? 1 : 1.5); renderer.setPixelRatio(d); renderer.setSize(w, h, false); composer.setPixelRatio(d); composer.setSize(w, h); cam.aspect = w / h; cam.fov = w < h ? 46 : 32; cam.updateProjectionMatrix(); occ.uRes.value.set(w * d, h * d); }
   addEventListener('resize', resize); resize();
   const KIND_Y = { needle: .95, fly: .95, qi: .8, purple: .9 };
 
@@ -458,5 +461,5 @@ export async function createView(canvas, world0, level0, hero0, onProgress) {
   function project(x, y, z) { pr.set(x, y, z).project(cam); return [(pr.x + 1) / 2 * innerWidth, (1 - pr.y) / 2 * innerHeight, pr.z < 1]; }
   // 暖機：先在地底把每種人物畫一次，首領現身時才不會因編譯著色器卡住
   setLevel(world0, level0); resize(); sun.position.set(13, 30, -9); for (const n of [...Object.keys(rigs), ...Object.keys(crowds)]) person(n, { x: 0, y: -50, z: 0, yaw: 0 }); decal('circle', 0, -50, 0, 1, 1, 0, '#fff'); flushPeople(); flushDecals(); composer.render(0); fill();
-  return { want, draw, project, fx, renderer, setLevel, get customHero() { return customHero; }, clearCustomHero: () => { customHero = null; }, reset: () => { bolts.length = arcs.length = corpses.length = sparks.length = slashes.length = rings.length = 0; lotus = null; } };
+  return { want, setEco, draw, project, fx, renderer, setLevel, get customHero() { return customHero; }, clearCustomHero: () => { customHero = null; }, reset: () => { bolts.length = arcs.length = corpses.length = sparks.length = slashes.length = rings.length = 0; lotus = null; } };
 }

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from './../vendor/jsm/loaders/GLTFLoader.js';
 import { bendPatch, bendUniforms } from './bend.js';
 import { showFail } from './fail.js';
-import { pace, FAST } from './pace.js';
+import { pace, FAST, SLOW } from './pace.js';
 import { FACE, FACE_KEYS, FACE_SETS, landmarks, refine, warp } from './face.js';
 
 export const NAMES = {
@@ -560,11 +560,12 @@ async function main() {
     act.setXYZW(0, T * 9, move === 'walk' ? 1 : 0, r.weapon === 'bow' ? 0 : hit, move === 'hit' && r.weapon === 'bow' ? Math.min(1, c * 3) : 0);
     act.needsUpdate = true;
   }
+  const ECO = (() => { try { return !!JSON.parse(localStorage.x3d_save).eco; } catch { return false; } })(); // 跟著遊戲的省電模式
   function renderFrame(dt = 0) {
     pose(dt);
     if (autoSpin) yaw += dt * .55;
     const w = innerWidth, h = innerHeight, side = w > 820 ? $('#panel').offsetWidth : 0, vh = side ? h : Math.ceil(h * .46);
-    renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+    renderer.setPixelRatio(Math.min(ECO ? 1 : 2, devicePixelRatio));
     if (cam.userData.w !== w - side || cam.userData.h !== vh) {
       renderer.setSize(w - side, vh); cam.aspect = (w - side) / vh; cam.userData.w = w - side; cam.userData.h = vh; cam.updateProjectionMatrix(); paintSky();
     }
@@ -905,7 +906,7 @@ async function main() {
   // 初次繪製與釋放載入畫面
   rebuild('full'); syncUI(); pushHist();
   $('#load').remove();
-  pace(draw, busy => busy || move !== 'idle' || autoSpin ? FAST : 95); // 站著不動時畫面是靜止的，一秒十幀就夠
+  pace(draw, busy => busy || move !== 'idle' || autoSpin ? ECO ? SLOW : FAST : 95); // 站著不動時畫面是靜止的，一秒十幀就夠
 
   scenery();
 

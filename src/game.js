@@ -162,7 +162,8 @@ function levelUp() {
 }
 const slider = (t, k) => el('label', {}, t, el('input', { type: 'range', min: 0, max: 1, step: .05, value: vol[k], oninput: e => { vol[k] = +e.target.value; try { localStorage[k === 'music' ? 'x3d_mv' : 'x3d_sv'] = vol[k]; } catch {} } }));
 const btn = (t, f, c = '') => el('button', { textContent: t, onclick: () => { unlock(); sfx.click(); f(); }, className: c });
-function pause() { if (mode !== 'play') return; mode = 'pause'; duck(true); $('#pause').replaceChildren(el('div', { className: 'panel' }, el('h2', { textContent: '暫歇' }), slider('配樂', 'music'), slider('音效', 'sfx'), el('div', { className: 'row' }, btn('繼續', resume, 'main'), btn('放棄此局', () => { show('#pause', false); duck(false); finish(false, true); })))); show('#pause'); }
+const ecoBtn = () => { const b = btn('', () => { save.eco = !save.eco; persist(); view.setEco(save.eco); label(); }), label = () => { b.textContent = '省電模式　' + (save.eco ? '開' : '關'); b.title = '降低解析度、光暈、陰影與幀率，電腦或手機比較不燙'; b.setAttribute('aria-pressed', !!save.eco); }; label(); return b; };
+function pause() { if (mode !== 'play') return; mode = 'pause'; duck(true); $('#pause').replaceChildren(el('div', { className: 'panel' }, el('h2', { textContent: '暫歇' }), slider('配樂', 'music'), slider('音效', 'sfx'), el('div', { className: 'row' }, ecoBtn()), el('div', { className: 'row' }, btn('繼續', resume, 'main'), btn('放棄此局', () => { show('#pause', false); duck(false); finish(false, true); })))); show('#pause'); }
 function resume() { mode = 'play'; duck(false); show('#pause', false); }
 function bank() { save.silver += S.silver - banked; banked = S.silver; const b = save.best[bestKey(S.hero, L.id)] ||= {}; b.t = Math.max(b.t || 0, S.t); b.k = Math.max(b.k || 0, S.kills); if (S.won) b.win = true; persist(); }
 // 局中關頁、重新整理或切到背景也要入帳（手機切走後可能直接被系統關掉）
@@ -185,14 +186,14 @@ function pickLevel(k) {
   pickHero(save.hero);
 }
 function pickHero(k) { save.hero = k; persist(); fresh(k); view.want(k); const h = HEROES[k], b = save.best[bestKey(k, L.id)]; $('#heroes').replaceChildren(...Object.entries(HEROES).map(([q, v]) => btn(v.name, () => pickHero(q), q === k ? 'on' : ''))); $('#hinfo').replaceChildren(el('b', { textContent: h.title }), el('br'), h.desc, el('br'), el('b', { textContent: '絕招 ' + h.ult }), '　' + h.ultDesc, ...(b?.t ? [el('br'), `最佳 ${fmt(b.t)}，斬敵 ${b.k}${b.win ? '，已通關' : ''}`] : []), ...(view.customHero ? [el('br'), el('b', { textContent: `自創外觀：${view.customHero.name || '無名俠客'}` }), '　', btn('還原原版外觀', () => { view.clearCustomHero(); history.replaceState(null, '', 'index.html'); pickHero(k); })] : [])); }
-function toTitle() { mode = 'title'; show('#end', false); show('#hud', false); show('#title'); pickLevel(L.id); music('calm'); }
+function toTitle() { mode = 'title'; $('#eco').replaceChildren(ecoBtn()); show('#end', false); show('#hud', false); show('#title'); pickLevel(L.id); music('calm'); }
 function start() { mode = 'play'; fresh(save.hero); S.p.yaw = Math.PI; S.peace = true; snap = true; show('#title', false); show('#hud'); hudSlots(); music('calm'); talk(STORY[L.id].hero[S.hero], () => { S.peace = false; music(L.music || 'battle'); banner(L.intro); sfx.gong(); }); }
 $('#go').onclick = async () => { unlock(); sfx.click(); const b = $('#go'); b.disabled = true; await view.want(save.hero); b.disabled = false; if (mode === 'title') start(); }; // 剛點的主角可能還在下載 $('#bMeta').onclick = () => { unlock(); sfx.click(); metaScreen(); };
 
 // ── 主迴圈 ──────────────────────────────────────────────────────────
 let last = performance.now();
 const since = now => { const dt = Math.max(0, Math.min(.05, (now - last) / 1000)); last = now; return dt; }; // 首幀時間戳可能早於 last
-const frameGap = () => cine || (mode === 'play' && !dlg) ? FAST : SLOW; // 標題、暫停、對話、選卡時放慢
+const frameGap = () => !save.eco && (cine || (mode === 'play' && !dlg)) ? FAST : SLOW; // 標題、暫停、對話、選卡時放慢
 function tick(dt) {
   tickMusic(dt); let running = mode === 'play' && !dlg;
   if (cine) { cine.t += dt; cine.e.yaw = Math.PI / 4; cine.e.born = 0; cine.e.atk = Math.max(0, 1 - Math.abs(cine.t - .6) * 2); running = false; if (cine.t > 2.6) { cine = null; show('#cine', false); music('boss'); } }
@@ -208,4 +209,5 @@ function tick(dt) {
   view.draw(S, dt, { title: mode === 'title', paused: !running && !cine, chestOpen: flags.chest, cine: cine?.e, snap }); snap = false; overlay(running ? dt : 0);
 }
 window.__x3d = { get S() { return S; }, get mode() { return mode; }, tick, nowPlaying, view, get world() { return world; }, get level() { return L; } }; // 除錯／驗證用
+if (save.eco) view.setEco(true);
 toTitle(); pace(now => tick(since(now)), frameGap, now => tickMusic(since(now))); $('#load').style.opacity = 0; setTimeout(() => $('#load').remove(), 700);
