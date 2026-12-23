@@ -7,7 +7,7 @@ import { RenderPass } from './../vendor/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from './../vendor/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from './../vendor/jsm/postprocessing/OutputPass.js';
 import { clone } from './../vendor/jsm/utils/SkeletonUtils.js';
-import { t2w, OX, OY } from './sim.js';
+import { t2w, OX, OY, FOES } from './sim.js';
 import { houses } from './levels.js';
 import { bendPatch } from './bend.js';
 
@@ -21,7 +21,7 @@ const MOBS = { brown: 1, green: 1, gray: 1, archer: 1 };
 const V = (x, y, z) => new THREE.Vector3(x, y, z), C = c => new THREE.Color(c), TAU = Math.PI * 2;
 const lerp = (a, b, t) => a + (b - a) * t;
 
-export async function createView(canvas, world0, level0, onProgress) {
+export async function createView(canvas, world0, level0, hero0, onProgress) {
   let world, level;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -55,11 +55,13 @@ export async function createView(canvas, world0, level0, onProgress) {
 
   // ── 載入 ──
   // 換模型時 ?v= 加一，免得瀏覽器拿快取的舊檔
-  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), lib = {}, all = [...PEOPLE, ...THINGS], rigs = {};
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), lib = {}, rigs = {}, crowds = {};
+  // 開場只等擺設、小兵、選中的主角與當關同門，其餘人物進標題頁後在背景補（want／fill）
+  const first = [...new Set([hero0, ...Object.keys(MOBS), ...Object.keys(level0.npcs).map(k => npcModel(k, hero0)), ...THINGS])];
   // 進度按下載量算：主角一個約 1.2 MB、人物約 0.3 MB、擺設幾十 KB
-  const parts = [...RIGGED.map(n => ['hero_' + n, 1.2]), ...all.map(n => [n, PEOPLE.includes(n) ? .3 : .03])], weight = Object.fromEntries(parts), sum = parts.reduce((a, p) => a + p[1], 0), got = {};
-  const tell = (n, k) => { got[n] = weight[n] * k; onProgress(Object.values(got).reduce((a, b) => a + b, 0) / sum); };
-  const load = n => loader.loadAsync(`assets/${n}.glb?v=9`, e => { if (e.lengthComputable) tell(n, Math.min(1, e.loaded / e.total)); });
+  const weight = Object.fromEntries(first.map(n => [n, RIGGED.includes(n) ? 1.2 : PEOPLE.includes(n) ? .3 : .03])), sum = Object.values(weight).reduce((a, b) => a + b, 0), got = {};
+  const tell = (n, k) => { if (!weight[n]) return; got[n] = weight[n] * k; onProgress(Object.values(got).reduce((a, b) => a + b, 0) / sum); };
+  const load = n => loader.loadAsync(`assets/${RIGGED.includes(n) ? 'hero_' + n : n}.glb?v=9`, e => { if (e.lengthComputable) tell(n, Math.min(1, e.loaded / e.total)); });
   const tryName = new URLSearchParams(location.search).get('try'); // 捏人頁面的「在遊戲裡試」：用剛捏好的模型代替這個角色（'hero' 代替主角）
   const tryBuf = tryName && globalThis.caches ? await caches.open('x3d-try').then(c => c.match('try.glb')).then(r => r?.arrayBuffer()).catch(() => null) : null;
   let customHero = null;
@@ -70,8 +72,13 @@ export async function createView(canvas, world0, level0, onProgress) {
       if (lib.custom_hero.length) customHero = { name: lib.custom_hero[0].recipe?.name || '', bow: !!lib.custom_hero[0].bow };
     } catch {}
   }
-  await Promise.all([...all.map(async n => { const g = await (n === tryName && tryBuf ? loader.parseAsync(tryBuf.slice(0), '') : load(n)); g.scene.updateMatrixWorld(true); lib[n] = []; g.scene.traverse(o => { if (o.isMesh) lib[n].push({ name: o.name.replace(/[._]?\d*$/, ''), geo: o.geometry, pos: o.position.clone(), map: o.material.map, ...o.userData }); }); tell(n, 1); }),
-    ...RIGGED.map(async n => { const g = await load('hero_' + n); g.scene.updateMatrixWorld(true); rigs[n] = { src: g.scene, pool: [], n: 0 }; tell('hero_' + n, 1); })]);
+  async function model(n) {
+    const g = await (n === tryName && tryBuf ? loader.parseAsync(tryBuf.slice(0), '') : load(n)); g.scene.updateMatrixWorld(true);
+    if (RIGGED.includes(n)) rigs[n] = { src: g.scene, pool: [], n: 0 };
+    else { const m = []; g.scene.traverse(o => { if (o.isMesh) m.push({ name: o.name.replace(/[._]?\d*$/, ''), geo: o.geometry, pos: o.position.clone(), map: o.material.map, ...o.userData }); }); lib[n] = m; }
+    tell(n, 1);
+  }
+  await Promise.all(first.map(model));
   const geo = n => lib[n][0].geo;
 
   // ── 地面：權重圖 + 程序紋理 ──
@@ -159,11 +166,11 @@ export async function createView(canvas, world0, level0, onProgress) {
     { const [x, z] = t2w(...level.chest); chest.position.set(x, 0, z); }
     lamps.forEach((l, i) => { const lp = level.lamps[i]; l.visible = !!lp; if (lp) { const [x, z] = t2w(lp[0], lp[1]); l.position.set(x, lp[2], z); } });
     DAY = [...level.day, [1e9, ...level.day.at(-1).slice(1)]].map(r => r.map((v, i) => typeof v === 'string' ? C(v) : v));
+    if (world_ !== world0) cast(level).forEach(want);
   }
   const aura = new THREE.PointLight('#ffd9a0', 0, 12, 1.5); scene.add(aura);
 
   // ── 角色群 ──
-  const crowds = {};
   const qB = new THREE.Quaternion(), qP = new THREE.Quaternion(), base = new THREE.Matrix4(), col = new THREE.Color();
   function bentCrowd(n) {
     const { geo: g, map, joint, bow = n === 'archer', scale: size = 1 } = lib[n][0], cap = MOBS[n] ? 230 : n === 'custom_hero' ? 12 : 6, act = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute('aAct', act);
@@ -173,7 +180,17 @@ export async function createView(canvas, world0, level0, onProgress) {
     const im = new THREE.InstancedMesh(g, mat, cap); im.customDepthMaterial = depth; im.frustumCulled = false; im.castShadow = im.receiveShadow = true; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.setColorAt(0, col.set('#fff')); im.instanceColor.setUsage(THREE.DynamicDrawUsage); im.count = 0; scene.add(im);
     return { n: 0, cap, act, im, size };
   }
-  for (const n of PEOPLE) crowds[n] = bentCrowd(n);
+  for (const n of PEOPLE) if (lib[n]) crowds[n] = bentCrowd(n);
+  // 背景補人物；warm 裡的下一幀在地底畫一次，現身時才不會卡
+  const pending = {}, warm = [], has = n => !!(rigs[n] || crowds[n]);
+  const want = n => has(n) ? Promise.resolve(true) : pending[n] ||= model(n).then(() => { if (lib[n]) crowds[n] = bentCrowd(n); warm.push(n); return true; }, () => false).finally(() => delete pending[n]);
+  const cast = l => [...Object.keys(l.npcs), ...l.bosses.map(([, t]) => FOES[t].model || t)];
+  async function fill() { // 當關首領優先；兩條線同時抓，斷線就隔幾秒再試
+    for (let round = 0; round < 5; round++) {
+      const q = [...new Set([...cast(level), ...RIGGED, ...PEOPLE])].filter(n => !has(n)); if (!q.length) return;
+      if (round) await new Promise(r => setTimeout(r, 4000)); const lane = async () => { while (q.length) await want(q.shift()); }; await Promise.all([lane(), lane()]);
+    }
+  }
   if (customHero) crowds.custom_hero = bentCrowd('custom_hero');
   // 骨架主角：角度以「模型座標」下達，turn() 換算成各骨頭的本地旋轉
   function spawn(r) {
@@ -203,6 +220,7 @@ export async function createView(canvas, world0, level0, onProgress) {
     turn(c, 'skirt_l', Math.min(.1, L * .85) + air * .4); turn(c, 'skirt_r', Math.min(.1, R * .85) - air * .4); turn(c, 'skirt_b', Math.abs(sw) * .5 * amp + amp * .15);
   }
   function person(name, o) { // o: x,y,z,yaw,scale,phase,amp,atk,raise,lean,flash,tint,tumble
+    if (!has(name)) name = RIGGED.includes(name) ? Object.keys(rigs)[0] : name.startsWith('boss_') ? 'gray' : 'green'; // 還沒載到就先用別人頂著
     if (rigs[name]) return rigged(name, o);
     const c = crowds[name]; if (c.n >= c.cap) return; const i = c.n++, ph = o.phase || 0, amp = o.amp ?? 0, atk = o.atk || 0, sw = Math.sin(ph), t = o.time || 0;
     e0.set((o.lean || 0) + amp * .1 + (o.tumble || 0), o.yaw, 0, 'YXZ'); qB.setFromEuler(e0); base.compose(v0.set(o.x, (o.y || 0) + Math.abs(sw) * .07 * amp + Math.sin(t * 2.2) * .008, o.z), qB, s0.setScalar((o.scale || 1) * c.size));
@@ -322,6 +340,7 @@ export async function createView(canvas, world0, level0, onProgress) {
     time += dt;
     const P = S.p, title = o.title;
     daylight(title ? 0 : S.t);
+    while (warm.length) person(warm.pop(), { x: P.x, y: -50, z: P.z, yaw: 0 });
     // 主角
     const heroKey = customHero ? 'custom_hero' : S.hero;
     const visible = !(P.inv > 0 && P.dash <= 0 && P.ult <= 0 && Math.sin(time * 45) > .55);
@@ -399,6 +418,6 @@ export async function createView(canvas, world0, level0, onProgress) {
   }
   function project(x, y, z) { pr.set(x, y, z).project(cam); return [(pr.x + 1) / 2 * innerWidth, (1 - pr.y) / 2 * innerHeight, pr.z < 1]; }
   // 暖機：先在地底把每種人物畫一次，首領現身時才不會因編譯著色器卡住
-  setLevel(world0, level0); resize(); sun.position.set(13, 30, -9); for (const n of [...RIGGED, ...PEOPLE, ...(customHero ? ['custom_hero'] : [])]) person(n, { x: 0, y: -50, z: 0, yaw: 0 }); decal('circle', 0, -50, 0, 1, 1, 0, '#fff'); flushPeople(); flushDecals(); composer.render(0);
-  return { draw, project, fx, renderer, setLevel, get customHero() { return customHero; }, clearCustomHero: () => { customHero = null; }, reset: () => { bolts.length = arcs.length = corpses.length = sparks.length = slashes.length = rings.length = 0; lotus = null; } };
+  setLevel(world0, level0); resize(); sun.position.set(13, 30, -9); for (const n of [...Object.keys(rigs), ...Object.keys(crowds)]) person(n, { x: 0, y: -50, z: 0, yaw: 0 }); decal('circle', 0, -50, 0, 1, 1, 0, '#fff'); flushPeople(); flushDecals(); composer.render(0); fill();
+  return { want, draw, project, fx, renderer, setLevel, get customHero() { return customHero; }, clearCustomHero: () => { customHero = null; }, reset: () => { bolts.length = arcs.length = corpses.length = sparks.length = slashes.length = rings.length = 0; lotus = null; } };
 }

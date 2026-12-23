@@ -14,7 +14,7 @@ const base = await fetch('assets/map.json').then(r => { if (!r.ok) throw new Err
 // 通關某關才開下一關；舊存檔的華山通關紀錄在 best[主角].win
 const bestKey = (hero, k) => k === 'huashan' ? hero : hero + '@' + k, cleared = k => Object.keys(HEROES).some(h => save.best[bestKey(h, k)]?.win), open = k => !!LEVELS[k] && (k === ORDER[0] || cleared(ORDER[ORDER.indexOf(k) - 1]));
 let L = LEVELS[open(save.level) ? save.level : ORDER[0]], world = makeWorld(mapOf(L, base)), T = STORY[L.id].T;
-const view = await createView($('#gl'), world, L, p => $('#load i').style.width = p * 100 + '%').catch(showFail);
+const view = await createView($('#gl'), world, L, HEROES[save.hero] ? save.hero : 'linghu', p => $('#load i').style.width = p * 100 + '%').catch(showFail);
 const { fx } = view, K = fx.K;
 
 let S, mode = 'title', flags = {}, dlg = null, cine = null, snap = false, banked = 0, endGen = 0, mapTick = 0;
@@ -183,10 +183,10 @@ function pickLevel(k) {
   $('#levels').replaceChildren(...ORDER.map(q => { const b = btn(open(q) ? LEVELS[q].name : LEVELS[q].name + '　未解鎖', () => pickLevel(q), q === L.id ? 'on' : ''); b.disabled = !open(q); if (!open(q)) b.title = '先通關' + LEVELS[ORDER[ORDER.indexOf(q) - 1]].name; return b; }));
   pickHero(save.hero);
 }
-function pickHero(k) { save.hero = k; persist(); fresh(k); const h = HEROES[k], b = save.best[bestKey(k, L.id)]; $('#heroes').replaceChildren(...Object.entries(HEROES).map(([q, v]) => btn(v.name, () => pickHero(q), q === k ? 'on' : ''))); $('#hinfo').replaceChildren(el('b', { textContent: h.title }), el('br'), h.desc, el('br'), el('b', { textContent: '絕招 ' + h.ult }), '　' + h.ultDesc, ...(b?.t ? [el('br'), `最佳 ${fmt(b.t)}，斬敵 ${b.k}${b.win ? '，已通關' : ''}`] : []), ...(view.customHero ? [el('br'), el('b', { textContent: `自創外觀：${view.customHero.name || '無名俠客'}` }), '　', btn('還原原版外觀', () => { view.clearCustomHero(); history.replaceState(null, '', 'index.html'); pickHero(k); })] : [])); }
+function pickHero(k) { save.hero = k; persist(); fresh(k); view.want(k); const h = HEROES[k], b = save.best[bestKey(k, L.id)]; $('#heroes').replaceChildren(...Object.entries(HEROES).map(([q, v]) => btn(v.name, () => pickHero(q), q === k ? 'on' : ''))); $('#hinfo').replaceChildren(el('b', { textContent: h.title }), el('br'), h.desc, el('br'), el('b', { textContent: '絕招 ' + h.ult }), '　' + h.ultDesc, ...(b?.t ? [el('br'), `最佳 ${fmt(b.t)}，斬敵 ${b.k}${b.win ? '，已通關' : ''}`] : []), ...(view.customHero ? [el('br'), el('b', { textContent: `自創外觀：${view.customHero.name || '無名俠客'}` }), '　', btn('還原原版外觀', () => { view.clearCustomHero(); history.replaceState(null, '', 'index.html'); pickHero(k); })] : [])); }
 function toTitle() { mode = 'title'; show('#end', false); show('#hud', false); show('#title'); pickLevel(L.id); music('calm'); }
 function start() { mode = 'play'; fresh(save.hero); S.p.yaw = Math.PI; S.peace = true; snap = true; show('#title', false); show('#hud'); hudSlots(); music('calm'); talk(STORY[L.id].hero[S.hero], () => { S.peace = false; music(L.music || 'battle'); banner(L.intro); sfx.gong(); }); }
-$('#go').onclick = () => { unlock(); sfx.click(); start(); }; $('#bMeta').onclick = () => { unlock(); sfx.click(); metaScreen(); };
+$('#go').onclick = async () => { unlock(); sfx.click(); const b = $('#go'); b.disabled = true; await view.want(save.hero); b.disabled = false; if (mode === 'title') start(); }; // 剛點的主角可能還在下載 $('#bMeta').onclick = () => { unlock(); sfx.click(); metaScreen(); };
 
 // ── 主迴圈 ──────────────────────────────────────────────────────────
 let last = performance.now();
