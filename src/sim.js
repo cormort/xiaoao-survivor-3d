@@ -296,7 +296,7 @@ export function createSim({ world, hero = 'linghu', meta = {}, rng = Math.random
   const dart = (x, z, a, spd, dmg, kind = 'dart') => S.darts.push({ x, z, a, vx: Math.sin(a) * spd, vz: Math.cos(a) * spd, dmg, life: 4, kind });
   const aim = e => Math.atan2(P.x - e.x, P.z - e.z);
   function bossCast(e, k) {
-    const rage = e.hp < e.max * .5 ? .75 : 1; e.act = { k, t: 0 }; ev('cast', { e, k });
+    const rage = e.hp < e.max * .5 ? .75 : 1; e.act = { k, t: 0, D: rage }; ev('cast', { e, k });
     const D = 1.0 * rage;
     if (k === 'palm') { for (let i = 0; i < 3; i++) tele({ kind: 'circle', follow: i * .55, x: P.x, z: P.z, r: 3.2, delay: D + i * .55, dmg: e.dmg * 1.3, big: true }); e.act.end = D + 1.4; }
     if (k === 'rain') { for (let i = 0; i < 12; i++) tele({ kind: 'circle', x: P.x + (i ? rnd(-6, 6) : 0), z: P.z + (i ? rnd(-6, 6) : 0), r: 1.7, delay: D + i * .1, dmg: e.dmg }); e.act.end = D + 1; }

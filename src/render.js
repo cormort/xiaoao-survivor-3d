@@ -10,6 +10,7 @@ import { clone } from './../vendor/jsm/utils/SkeletonUtils.js';
 import { t2w, OX, OY, FOES } from './sim.js';
 import { houses } from './levels.js';
 import { bendPatch } from './bend.js';
+import { bossPose } from './poses.js';
 
 const PEOPLE = ['yue_buqun', 'ning_zhongze', 'yue_lingshan', 'lu_dayou', 'brown', 'green', 'gray', 'archer', 'boss_yu', 'boss_tian', 'boss_zuo', 'boss_ding', 'boss_fei', 'boss_shangguan', 'boss_ren']; // 貼圖版同門與敵人（rig_foe.py）：一人一批，動作在頂點著色器裡彎
 const THINGS = ['wall', 'post', 'pine0', 'pine1', 'pine2', 'peach', 'bush', 'rock', 'grass', 'stone_lamp', 'hall', 'pavilion', 'gate', 'dummy', 'rack', 'jar', 'chest', 'gem', 'potion', 'coin', 'gourd', 'magnet', 'fly_sword', 'crescent', 'needle', 'dragon_head', 'dragon_seg',
@@ -74,7 +75,8 @@ export async function createView(canvas, world0, level0, hero0, onProgress) {
   }
   async function model(n) {
     const g = await (n === tryName && tryBuf ? loader.parseAsync(tryBuf.slice(0), '') : load(n)); g.scene.updateMatrixWorld(true);
-    if (RIGGED.includes(n)) rigs[n] = { src: g.scene, pool: [], n: 0 };
+    let boned = false; g.scene.traverse(o => { if (o.isBone) boned = true; });
+    if (boned) rigs[n] = { src: g.scene, pool: [], n: 0 };
     else { const m = []; g.scene.traverse(o => { if (o.isMesh) m.push({ name: o.name.replace(/[._]?\d*$/, ''), geo: o.geometry, pos: o.position.clone(), map: o.material.map, ...o.userData }); }); lib[n] = m; }
     tell(n, 1);
   }
@@ -204,12 +206,30 @@ export async function createView(canvas, world0, level0, hero0, onProgress) {
   }
   const qW = new THREE.Quaternion();
   function turn(c, name, rx, ry = 0, rz = 0) { const k = c.b[name]; if (!k) return; qP.setFromEuler(e0.set(rx, ry, rz, 'XYZ')); k.m.quaternion.copy(k.rest).multiply(qW.copy(k.w).invert()).multiply(qP).multiply(k.w); }
+  function paint(c, o) {
+    const f = o.flash || 0; if (o.tint) col.set(o.tint); else col.setRGB(1, 1, 1); if (f > 0) { col.r += f * 3.2; col.g += f * 2.4; col.b += f * 2.2; }
+    for (const m of c.mats) { m.color.copy(col); m.transparent = !!o.fade; m.opacity = o.fade || 1; m.emissive.set(o.fade ? '#2f86c8' : '#000'); }
+    for (const m of c.meshes) m.castShadow = !o.fade;
+  }
+  // 三關最終首領：姿勢見 poses.js；髮、鬚、衣襬跟著身體的速度與轉身甩動
+  function bossRig(name, c, o) {
+    const p = bossPose(name, o), t = o.time || 0, dt = Math.min(.05, Math.max(0, t - (c.t ?? t))), w = 1 - Math.exp(-dt * 18), amp = o.amp || 0; c.t = t;
+    const q = c.p ||= structuredClone(p); for (const k in p) if (k === 'y') q.y = p.y; else if (typeof p[k] === 'number') q[k] += (p[k] - q[k]) * w; else p[k].forEach((v, i) => q[k][i] += (v - q[k][i]) * w);
+    const yaw = o.yaw + q.y, spin = Math.atan2(Math.sin(yaw - (c.yaw ?? yaw)), Math.cos(yaw - (c.yaw ?? yaw))) / (dt || 1); c.yaw = yaw; c.spin = (c.spin || 0) + (Math.max(-9, Math.min(9, spin)) - (c.spin || 0)) * w * .6; c.go = (c.go || 0) + (amp - (c.go || 0)) * w * .5;
+    const lift = Math.abs(c.spin) * .07, air = Math.sin(t * 1.9) * .05, sw = Math.sin(o.phase || 0) * amp, k = q.k, sc = (o.scale || 1);
+    c.root.position.set(o.x, (o.y || 0) - .9 * (1 - Math.cos(k)) * sc + Math.abs(sw) * .05, o.z); c.root.rotation.set((o.lean || 0) + amp * .06 + (o.tumble || 0), yaw, 0, 'YXZ'); c.root.scale.setScalar(sc); paint(c, o);
+    turn(c, 'thigh_l', q.tl - k); turn(c, 'thigh_r', q.tr - k); turn(c, 'shin_l', q.sl + 2 * k); turn(c, 'shin_r', q.sr + 2 * k);
+    turn(c, 'spine', q.sp[0], q.sp[1]); turn(c, 'chest', q.ch[0] + Math.sin(t * 2) * .018, q.ch[1]); turn(c, 'head', q.hd[0] - Math.sin(t * 2) * .012, q.hd[1]);
+    turn(c, 'arm_l', q.al[0], q.al[1], q.al[2]); turn(c, 'fore_l', q.fl[0], q.fl[1], q.fl[2]); turn(c, 'hand_l', q.hl); turn(c, 'arm_r', q.ar[0], -q.ar[1], -q.ar[2]); turn(c, 'fore_r', q.fr[0], -q.fr[1], -q.fr[2]); turn(c, 'hand_r', q.hr);
+    const back = c.go * .4 + (o.lean || 0) * .8 + lift; turn(c, 'hair1', back * .7 + air * .6 - q.ch[0] * .4, 0, -c.spin * .05); turn(c, 'hair2', back * .6 + air, 0, -c.spin * .06); turn(c, 'beard', -q.ch[0] * .5 + air * .5 - c.go * .08, 0, -c.spin * .025);
+    const legF = v => Math.min(.05, (v - k) * .7); turn(c, 'skirt_l', legF(q.tl) + air * .3, 0, lift * .8); turn(c, 'skirt_r', legF(q.tr) - air * .3, 0, -lift * .8); turn(c, 'skirt_b', Math.max(0, q.tl - k * .2, q.tr - k * .2) * .6 + c.go * .22 + lift + air * .4);
+  }
   function rigged(name, o) {
     const r = rigs[name]; if (r.n >= 8) return; const c = r.pool[r.n] ||= spawn(r); r.n++; c.root.visible = true;
-    const ph = o.phase || 0, amp = o.amp ?? 0, atk = o.atk || 0, up = o.raise || 0, t = o.time || 0, sw = Math.sin(ph), cw = Math.cos(ph), air = Math.sin(t * 1.7) * .04, f = o.flash || 0;
+    const ph = o.phase || 0, amp = o.amp ?? 0, atk = o.atk || 0, up = o.raise || 0, t = o.time || 0, sw = Math.sin(ph), cw = Math.cos(ph), air = Math.sin(t * 1.7) * .04;
+    if (!RIGGED.includes(name)) return bossRig(name, c, o);
     c.root.position.set(o.x, (o.y || 0) + Math.abs(cw) * .06 * amp, o.z); c.root.rotation.set((o.lean || 0) + amp * .1 + (o.tumble || 0), o.yaw, 0, 'YXZ'); c.root.scale.setScalar((o.scale || 1) * 1.06);
-    if (o.tint) col.set(o.tint); else col.setRGB(1, 1, 1); if (f > 0) { col.r += f * 3.2; col.g += f * 2.4; col.b += f * 2.2; } for (const m of c.mats) { m.color.copy(col); m.transparent = !!o.fade; m.opacity = o.fade || 1; m.emissive.set(o.fade ? '#2f86c8' : '#000'); }
-    for (const m of c.meshes) m.castShadow = !o.fade;
+    paint(c, o);
     const L = sw * .75 * amp, R = -L, knee = s => amp * (.25 + .85 * Math.max(0, s)); // 正值向後
     turn(c, 'thigh_l', L); turn(c, 'thigh_r', R); turn(c, 'shin_l', knee(-cw)); turn(c, 'shin_r', knee(cw));
     turn(c, 'spine', Math.sin(t * 2.2) * .012, sw * .1 * amp); turn(c, 'chest', 0, atk * .45); turn(c, 'head', -amp * .06, (o.look || 0) - atk * .3);
@@ -355,7 +375,7 @@ export async function createView(canvas, world0, level0, hero0, onProgress) {
       if (e.def.boss) hasBoss = true;
       const a = e.act, cast = a && (a.k === 'palm' || a.k === 'rain' || a.k === 'summon' || a.k === 'cross' || a.k === 'quake' || a.k === 'fissure' || a.k === 'absorb' || (a.k === 'slam')) ? 1 : a?.k === 'melee' && !a.hit ? .55 : a?.k === 'shoot' ? Math.max(0, Math.min(1, a.t / .2, (.8 - a.t) / .15)) : a?.from && a.t < a.delay ? .4 : 0;
       const spin = a?.k === 'spin' && a.t > .75 ? time * 22 : 0;
-      person(e.def.model || e.type, { x: e.x, z: e.z, yaw: e.yaw + spin, scale: e.scale * (1 - e.born * 2), phase: e.phase, amp: e.moving ? 1 : a?.from && a.t > a.delay ? 1.5 : 0, atk: e.atk, raise: cast, flash: Math.max(0, e.flash), lean: a?.from && a.t > a.delay ? .4 : 0, tint: e.stun > 0 ? '#9fc4ff' : e.elite ? '#ffd890' : e.slow > 0 ? '#ffb0c8' : level.tint?.[e.type], time });
+      person(e.def.model || e.type, { x: e.x, z: e.z, yaw: e.yaw + spin, scale: e.scale * (1 - e.born * 2), phase: e.phase, amp: e.moving ? 1 : a?.from && a.t > a.delay ? 1.5 : 0, atk: e.atk, raise: cast, act: a, flash: Math.max(0, e.flash), lean: a?.from && a.t > a.delay ? .4 : 0, tint: e.stun > 0 ? '#9fc4ff' : e.elite ? '#ffd890' : e.slow > 0 ? '#ffb0c8' : level.tint?.[e.type], time });
       if (e.elite || e.def.boss) decal('beacon', e.x, .05, e.z, e.r * 2.4, e.r * 2.4, 0, e.def.boss ? '#ff3a2a' : '#ffb02a', 1, 1.1);
     }
     for (const c of corpses) {
