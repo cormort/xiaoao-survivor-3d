@@ -61,7 +61,7 @@ export async function createView(canvas, world0, level0, hero0, onProgress) {
   // 進度按下載量算：主角一個約 1.2 MB、人物約 0.3 MB、擺設幾十 KB
   const weight = Object.fromEntries(first.map(n => [n, RIGGED.includes(n) ? 1.2 : PEOPLE.includes(n) ? .3 : .03])), sum = Object.values(weight).reduce((a, b) => a + b, 0), got = {};
   const tell = (n, k) => { if (!weight[n]) return; got[n] = weight[n] * k; onProgress(Object.values(got).reduce((a, b) => a + b, 0) / sum); };
-  const load = n => loader.loadAsync(`assets/${RIGGED.includes(n) ? 'hero_' + n : n}.glb?v=9`, e => { if (e.lengthComputable) tell(n, Math.min(1, e.loaded / e.total)); });
+  const load = n => loader.loadAsync(`assets/${RIGGED.includes(n) ? 'hero_' + n : n}.glb?v=10`, e => { if (e.lengthComputable) tell(n, Math.min(1, e.loaded / e.total)); });
   const tryName = new URLSearchParams(location.search).get('try'); // 捏人頁面的「在遊戲裡試」：用剛捏好的模型代替這個角色（'hero' 代替主角）
   const tryBuf = tryName && globalThis.caches ? await caches.open('x3d-try').then(c => c.match('try.glb')).then(r => r?.arrayBuffer()).catch(() => null) : null;
   let customHero = null;
