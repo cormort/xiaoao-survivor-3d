@@ -9,7 +9,7 @@ import { OutputPass } from './../vendor/jsm/postprocessing/OutputPass.js';
 import { clone } from './../vendor/jsm/utils/SkeletonUtils.js';
 import { t2w, OX, OY, FOES } from './sim.js';
 import { houses } from './levels.js';
-import { bendPatch } from './bend.js';
+import { bendPatch, bendUniforms } from './bend.js';
 import { bossPose } from './poses.js';
 
 const PEOPLE = ['yue_buqun', 'ning_zhongze', 'yue_lingshan', 'lu_dayou', 'brown', 'green', 'gray', 'archer', 'boss_yu', 'boss_tian', 'boss_zuo', 'boss_ding', 'boss_fei', 'boss_shangguan', 'boss_ren']; // 貼圖版同門與敵人（rig_foe.py）：一人一批，動作在頂點著色器裡彎
@@ -19,6 +19,13 @@ const THINGS = ['wall', 'post', 'pine0', 'pine1', 'pine2', 'peach', 'bush', 'roc
 export const npcModel = (k, hero) => k === 'yingying' && hero === 'yingying' ? 'linghu' : k;
 const RIGGED = ['linghu', 'yingying', 'dongfang']; // 有骨架貼圖版（assets/hero_*.glb）的主角
 const MOBS = { brown: 1, green: 1, gray: 1, archer: 1 };
+// 小兵剪影：w 身寬、h 身高、arm 兵器倍率、lean 前傾、pose 站姿（見 bend.js 的 uStance）。只改畫面，碰撞半徑在 sim.js
+const LOOK = {
+  brown: { w: .86, h: .95, arm: 1.1, lean: .3, pose: [.75, .75, .42, .42] },   // 蒙面客：弓身潛行、雙匕反張
+  green: { w: .94, h: 1.08, arm: 1.05, lean: -.04, pose: [-.55, .5, -.02, 0] }, // 青衫客：高挑挺立、舉劍負手
+  gray: { w: 1.27, h: .98, arm: 1.25, lean: .08, pose: [-.35, 0, .5, .18] },      // 頭巾客：虎背熊腰、扛大刀
+  archer: { w: .9, h: 1.02, arm: 1.45, lean: 0, pose: [0, 0, 0, 0], hat: 1.22 }, // 斗笠客：大斗笠、長弓
+};
 const V = (x, y, z) => new THREE.Vector3(x, y, z), C = c => new THREE.Color(c), TAU = Math.PI * 2;
 const lerp = (a, b, t) => a + (b - a) * t;
 
@@ -174,13 +181,25 @@ export async function createView(canvas, world0, level0, hero0, onProgress) {
 
   // ── 角色群 ──
   const qB = new THREE.Quaternion(), qP = new THREE.Quaternion(), base = new THREE.Matrix4(), col = new THREE.Color();
+  function reshape({ geo: g, joint, scale }, { w, arm, hat = 1 }) { // 頭不跟著變寬；兵器（貼圖最下緣那條）以握把為中心放大
+    const p = g.attributes.position, uv = g.attributes.uv, soft = g.attributes._soft, bend = g.attributes._bend, grips = {}, dark = i => uv.getY(i) > .972, side = i => p.getX(i) > 0 ? 1 : 0;
+    for (let i = 0; i < p.count; i++) if (dark(i) && bend.getW(i) > .5 && (uv.getX(i) * 8 | 0) === 5) { const q = grips[side(i)] ||= [0, 0, 0, 0]; q[0] += p.getX(i); q[1] += p.getY(i); q[2] += p.getZ(i); q[3]++; }
+    for (let i = 0; i < p.count; i++) {
+      let x = p.getX(i), y = p.getY(i), z = p.getZ(i); const q = dark(i) && grips[side(i)], h = soft.getX(i);
+      if (q) { const k = v => v / q[3], a = k(q[0]); x = a * w + (x - a) * arm; y = k(q[1]) + (y - k(q[1])) * arm; z = k(q[2]) * w + (z - k(q[2])) * arm; }
+      else { const s = w + (1 - w) * h, r = y > 1.72 && h > .5 ? hat : 1; x *= s * r; z *= s * r; }
+      p.setXYZ(i, x, y, z);
+    }
+    g.computeBoundingSphere(); return [joint[0] * w, joint[1], joint[2] * w, joint[3], joint[4] * w];
+  }
   function bentCrowd(n) {
+    const look = LOOK[n], jointed = look && n !== tryName ? reshape(lib[n][0], look) : null;
     const { geo: g, map, joint, bow = n === 'archer', scale: size = 1 } = lib[n][0], cap = MOBS[n] ? 230 : n === 'custom_hero' ? 12 : 6, act = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute('aAct', act);
-    const patch = bendPatch(joint, bow);
+    const u = bendUniforms(jointed || joint, bow); if (jointed) Object.assign(u.uStance.value, { x: look.pose[0], y: look.pose[1], z: look.pose[2], w: look.pose[3] }); const patch = bendPatch(joint, bow, u);
     const mat = new THREE.MeshToonMaterial({ map, gradientMap: ramp }), depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
     mat.onBeforeCompile = s => { patch(s); charMat.onBeforeCompile(s); }; depth.onBeforeCompile = patch; mat.customProgramCacheKey = () => 'bent_toon'; depth.customProgramCacheKey = () => 'bent_depth';
     const im = new THREE.InstancedMesh(g, mat, cap); im.customDepthMaterial = depth; im.frustumCulled = false; im.castShadow = im.receiveShadow = true; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.setColorAt(0, col.set('#fff')); im.instanceColor.setUsage(THREE.DynamicDrawUsage); im.count = 0; scene.add(im);
-    return { n: 0, cap, act, im, size };
+    return { n: 0, cap, act, im, size, look: jointed && look };
   }
   for (const n of PEOPLE) if (lib[n]) crowds[n] = bentCrowd(n);
   // 背景補人物；warm 裡的下一幀在地底畫一次，現身時才不會卡
@@ -243,7 +262,7 @@ export async function createView(canvas, world0, level0, hero0, onProgress) {
     if (!has(name)) name = RIGGED.includes(name) ? Object.keys(rigs)[0] : name.startsWith('boss_') ? 'gray' : 'green'; // 還沒載到就先用別人頂著
     if (rigs[name]) return rigged(name, o);
     const c = crowds[name]; if (c.n >= c.cap) return; const i = c.n++, ph = o.phase || 0, amp = o.amp ?? 0, atk = o.atk || 0, sw = Math.sin(ph), t = o.time || 0;
-    e0.set((o.lean || 0) + amp * .1 + (o.tumble || 0), o.yaw, 0, 'YXZ'); qB.setFromEuler(e0); base.compose(v0.set(o.x, (o.y || 0) + Math.abs(sw) * .07 * amp + Math.sin(t * 2.2) * .008, o.z), qB, s0.setScalar((o.scale || 1) * c.size));
+    const lk = c.look, sc = (o.scale || 1) * c.size; e0.set((o.lean || 0) + (lk ? lk.lean : 0) + amp * .1 + (o.tumble || 0), o.yaw, 0, 'YXZ'); qB.setFromEuler(e0); base.compose(v0.set(o.x, (o.y || 0) - (lk ? .94 * (1 - Math.cos(lk.pose[3])) * sc : 0) + Math.abs(sw) * .07 * amp + Math.sin(t * 2.2) * .008, o.z), qB, s0.set(sc, sc * (lk ? lk.h : 1), sc));
     const f = o.flash || 0; if (o.tint) col.set(o.tint); else col.setRGB(1, 1, 1); if (f > 0) { col.r += f * 3.2; col.g += f * 2.4; col.b += f * 2.2; }
     c.act.setXYZW(i, ph, amp, atk, o.raise || 0); c.im.setMatrixAt(i, base); c.im.setColorAt(i, col);
   }
