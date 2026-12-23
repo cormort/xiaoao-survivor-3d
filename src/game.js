@@ -3,6 +3,7 @@ import { createView, npcModel } from './render.js';
 import { LEVELS, ORDER, mapOf } from './levels.js';
 import { WHO, STORY, BOSS_LINE, CAST } from './story.js';
 import { showFail } from './fail.js';
+import { pace, FAST, SLOW } from './pace.js';
 import { music, tickMusic, unlock, duck, sfx, vol, nowPlaying } from './audio.js';
 
 const $ = s => document.querySelector(s), el = (t, o = {}, ...c) => { const e = Object.assign(document.createElement(t), o); e.append(...c); return e; };
@@ -190,9 +191,8 @@ $('#go').onclick = async () => { unlock(); sfx.click(); const b = $('#go'); b.di
 
 // ── 主迴圈 ──────────────────────────────────────────────────────────
 let last = performance.now();
-function frame(now) {
-  requestAnimationFrame(frame); const dt = Math.max(0, Math.min(.05, (now - last) / 1000)); last = now; tick(dt); // 首幀時間戳可能早於 last
-}
+const since = now => { const dt = Math.max(0, Math.min(.05, (now - last) / 1000)); last = now; return dt; }; // 首幀時間戳可能早於 last
+const frameGap = () => cine || (mode === 'play' && !dlg) ? FAST : SLOW; // 標題、暫停、對話、選卡時放慢
 function tick(dt) {
   tickMusic(dt); let running = mode === 'play' && !dlg;
   if (cine) { cine.t += dt; cine.e.yaw = Math.PI / 4; cine.e.born = 0; cine.e.atk = Math.max(0, 1 - Math.abs(cine.t - .6) * 2); running = false; if (cine.t > 2.6) { cine = null; show('#cine', false); music('boss'); } }
@@ -208,4 +208,4 @@ function tick(dt) {
   view.draw(S, dt, { title: mode === 'title', paused: !running && !cine, chestOpen: flags.chest, cine: cine?.e, snap }); snap = false; overlay(running ? dt : 0);
 }
 window.__x3d = { get S() { return S; }, get mode() { return mode; }, tick, nowPlaying, view, get world() { return world; }, get level() { return L; } }; // 除錯／驗證用
-toTitle(); requestAnimationFrame(frame); $('#load').style.opacity = 0; setTimeout(() => $('#load').remove(), 700);
+toTitle(); pace(now => tick(since(now)), frameGap, now => tickMusic(since(now))); $('#load').style.opacity = 0; setTimeout(() => $('#load').remove(), 700);

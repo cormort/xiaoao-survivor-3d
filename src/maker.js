@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from './../vendor/jsm/loaders/GLTFLoader.js';
 import { bendPatch, bendUniforms } from './bend.js';
 import { showFail } from './fail.js';
+import { pace, FAST } from './pace.js';
 import { FACE, FACE_KEYS, FACE_SETS, landmarks, refine, warp } from './face.js';
 
 export const NAMES = {
@@ -571,7 +572,7 @@ async function main() {
     cam.position.set(0, Math.max(.12, y + Math.sin(pitch) * d), Math.cos(pitch) * d); cam.lookAt(0, y, 0); body.rotation.y = -yaw;
     renderer.render(scene, cam);
   }
-  function draw(now) { renderFrame(Math.max(0, Math.min(.05, (now - last) / 1000))); last = now; requestAnimationFrame(draw); }
+  function draw(now) { renderFrame(Math.max(0, Math.min(.05, (now - last) / 1000))); last = now; }
 
   // ── 歷史（Undo / Redo）──
   const hist = []; let histIdx = -1;
@@ -904,7 +905,7 @@ async function main() {
   // 初次繪製與釋放載入畫面
   rebuild('full'); syncUI(); pushHist();
   $('#load').remove();
-  requestAnimationFrame(draw);
+  pace(draw, busy => busy || move !== 'idle' || autoSpin ? FAST : 95); // 站著不動時畫面是靜止的，一秒十幀就夠
 
   scenery();
 
