@@ -1,6 +1,7 @@
 // Three.js 畫面層：讀取 sim 狀態並繪製，不改動遊戲邏輯
 import * as THREE from 'three';
 import { GLTFLoader } from './../vendor/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from './../vendor/jsm/libs/meshopt_decoder.module.js';
 import { EffectComposer } from './../vendor/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from './../vendor/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from './../vendor/jsm/postprocessing/UnrealBloomPass.js';
@@ -54,11 +55,11 @@ export async function createView(canvas, world0, level0, onProgress) {
 
   // ── 載入 ──
   // 換模型時 ?v= 加一，免得瀏覽器拿快取的舊檔
-  const loader = new GLTFLoader(), lib = {}, all = [...PEOPLE, ...THINGS], rigs = {};
-  // 進度按下載量算：主角一個約 3.4 MB、人物約 1 MB、擺設幾十 KB
-  const parts = [...RIGGED.map(n => ['hero_' + n, 3.4]), ...all.map(n => [n, PEOPLE.includes(n) ? 1 : .03])], weight = Object.fromEntries(parts), sum = parts.reduce((a, p) => a + p[1], 0), got = {};
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), lib = {}, all = [...PEOPLE, ...THINGS], rigs = {};
+  // 進度按下載量算：主角一個約 1.2 MB、人物約 0.3 MB、擺設幾十 KB
+  const parts = [...RIGGED.map(n => ['hero_' + n, 1.2]), ...all.map(n => [n, PEOPLE.includes(n) ? .3 : .03])], weight = Object.fromEntries(parts), sum = parts.reduce((a, p) => a + p[1], 0), got = {};
   const tell = (n, k) => { got[n] = weight[n] * k; onProgress(Object.values(got).reduce((a, b) => a + b, 0) / sum); };
-  const load = n => loader.loadAsync(`assets/${n}.glb?v=8`, e => { if (e.lengthComputable) tell(n, Math.min(1, e.loaded / e.total)); });
+  const load = n => loader.loadAsync(`assets/${n}.glb?v=9`, e => { if (e.lengthComputable) tell(n, Math.min(1, e.loaded / e.total)); });
   const tryName = new URLSearchParams(location.search).get('try'); // 捏人頁面的「在遊戲裡試」：用剛捏好的模型代替這個角色（'hero' 代替主角）
   const tryBuf = tryName && globalThis.caches ? await caches.open('x3d-try').then(c => c.match('try.glb')).then(r => r?.arrayBuffer()).catch(() => null) : null;
   let customHero = null;
