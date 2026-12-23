@@ -23,7 +23,7 @@ function fresh(hero) { S = createSim({ world, hero, meta: save.up, level: L }); 
 
 // ── 對話 ────────────────────────────────────────────────────────────
 function talk(lines, then, opts) { dlg = { lines, i: 0, then, opts, at: performance.now() }; show('#dlg'); line(); }
-function line() { const [w, t] = dlg.lines[dlg.i]; $('#dlg h4').textContent = w === 'me' ? (view.customHero?.name || HEROES[S.hero].name) : WHO[w]; $('#dlg p').textContent = t; const o = $('#dlg .opts'); o.replaceChildren(); if (dlg.opts && dlg.i === dlg.lines.length - 1) for (const [t, f] of dlg.opts) o.append(el('button', { textContent: t, onclick: e => { e.stopPropagation(); closeDlg(); f(); } })); }
+function line() { const [w, t] = dlg.lines[dlg.i]; $('#dlg h4').textContent = w === 'me' ? (view.customHero?.name || HEROES[S.hero].name) : WHO[w]; $('#dlg p').textContent = t; const o = $('#dlg .opts'); o.replaceChildren(); if (dlg.opts && dlg.i === dlg.lines.length - 1) dlg.opts.forEach(([t, f], i) => o.append(el('button', { textContent: t, onclick: e => { e.stopPropagation(); closeDlg(); f(); } }, el('kbd', { textContent: i + 1 })))); }
 function nextLine() { if (!dlg || performance.now() - dlg.at < 160) return; sfx.click(); if (dlg.i < dlg.lines.length - 1) { dlg.i++; dlg.at = performance.now(); line(); } else if (!dlg.opts) { const f = dlg.then; closeDlg(); f?.(); } }
 function closeDlg() { dlg = null; show('#dlg', false); }
 function skipDlg() { if (dlg && !dlg.opts) { const f = dlg.then; closeDlg(); f?.(); } else if (dlg) { dlg.i = dlg.lines.length - 1; line(); } }
@@ -49,7 +49,7 @@ const keys = {}; let wantDash = false, wantUlt = false, stick = null;
 addEventListener('keydown', e => {
   unlock(); const k = e.key.toLowerCase(); if (e.target.tagName === 'INPUT') return; if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k) && mode !== 'title') e.preventDefault();
   if (e.repeat) return; keys[k] = true;
-  if (dlg) { if (k === ' ' || k === 'enter' || k === 'f') { e.preventDefault(); nextLine(); } if (k === 'escape') skipDlg(); return; }
+  if (dlg) { if (k === ' ' || k === 'enter' || k === 'f') { e.preventDefault(); nextLine(); } if (k === 'escape') skipDlg(); $('#dlg .opts').children[+k - 1]?.click(); return; }
   if (cine) { if (k === ' ' || k === 'escape') cine.t = 9; return; }
   if (mode === 'level') { const c = $('#lvl .cards').children[+k - 1]; if (c) c.click(); if (k === 'r') $('#reroll').click(); return; }
   if (mode === 'pause' && (k === 'escape' || k === 'p')) return resume();
@@ -93,7 +93,7 @@ function drain() {
     case 'elite': banner('精銳來襲', '#ffc76a'); break; case 'horde': banner('賊眾圍攻！', '#ff9a7a'); sfx.gong(); break;
     case 'cast': if (CAST[e.k]) say(e.e.x, 3.7, e.e.z, CAST[e.k], '#ffb09a', 27, 1.5); break;
     case 'boss': cine = { e: e.e, t: 0 }; $('#banner').classList.remove('on'); $('#cine em').textContent = e.e.def.title; $('#cine b').textContent = e.e.def.name; $('#cine p').textContent = '「' + BOSS_LINE[e.e.type] + '」'; show('#cine'); sfx.gong(); break;
-    case 'bossdown': { const run = S, msgL = L.letter, msgE = L.exitMsg; banner(e.e.def.name + '　敗退', '#ffd76a'); sfx.gong(); sfx.boom(); fx.shake(1); if (e.e.type === L.bosses[0][1] && !flags.letter) { flags.letter = true; setTimeout(() => S === run && mode === 'play' && banner(msgL), 2200); } if (S.exitOpen) setTimeout(() => S === run && mode === 'play' && banner(msgE, '#8ff0c0'), 2400); break; }
+    case 'bossdown': { bank(); const run = S, msgL = L.letter, msgE = L.exitMsg; banner(e.e.def.name + '　敗退', '#ffd76a'); sfx.gong(); sfx.boom(); fx.shake(1); if (e.e.type === L.bosses[0][1] && !flags.letter) { flags.letter = true; setTimeout(() => S === run && mode === 'play' && banner(msgL), 2200); } if (S.exitOpen) setTimeout(() => S === run && mode === 'play' && banner(msgE, '#8ff0c0'), 2400); break; }
     case 'ult': banner(HEROES[e.hero].ult, '#ffd9a0'); fx.shake(.8); sfx.evo(); if (e.hero === 'linghu') fx.bolt(P.x, P.z, 5, K('#8fe0ff', 1.8)); break;
     case 'slash9': sfx.sword(); fx.shake(.4); for (let i = 0; i < 3; i++) fx.arc(P.x, P.z, 8.5, e.n * .7 + i * 2.094, K('#9fe6ff', 1.7)); fx.slash(P.x, P.z, 6, K('#c4f0ff', 1.6), 2); break;
     case 'pull': fx.trail(e.x, e.z, e.x2, e.z2, K('#b06aff', 1.4)); break;
@@ -162,6 +162,9 @@ const btn = (t, f, c = '') => el('button', { textContent: t, onclick: () => { un
 function pause() { if (mode !== 'play') return; mode = 'pause'; duck(true); $('#pause').replaceChildren(el('div', { className: 'panel' }, el('h2', { textContent: '暫歇' }), slider('配樂', 'music'), slider('音效', 'sfx'), el('div', { className: 'row' }, btn('繼續', resume, 'main'), btn('放棄此局', () => { show('#pause', false); duck(false); finish(false, true); })))); show('#pause'); }
 function resume() { mode = 'play'; duck(false); show('#pause', false); }
 function bank() { save.silver += S.silver - banked; banked = S.silver; const b = save.best[bestKey(S.hero, L.id)] ||= {}; b.t = Math.max(b.t || 0, S.t); b.k = Math.max(b.k || 0, S.kills); if (S.won) b.win = true; persist(); }
+// 局中關頁、重新整理或切到背景也要入帳（手機切走後可能直接被系統關掉）
+const bankAway = () => { if (mode !== 'title') bank(); };
+addEventListener('pagehide', bankAway); document.addEventListener('visibilitychange', () => { if (document.hidden) bankAway(); });
 function finish(win, immediate = false) {
   const next = ORDER[ORDER.indexOf(L.id) + 1], gen = ++endGen;
   mode = 'end'; bank(); if (win) music('calm'); show('#hud', false); const row = (a, b) => [el('dt', { textContent: a }), el('dd', { textContent: b })];
@@ -196,7 +199,7 @@ function tick(dt) {
     S.step(dt, input()); drain();
     boss = S.foes.find(e => e.def.boss);
     if (!cine && !S.peace && mode === 'play') music(boss ? 'boss' : L.music || 'battle');
-    if (S.exitOpen && !S.won) { const [x, z] = t2w(...L.exit); if (Math.hypot(S.p.x - x, S.p.z - z) < 2.6) { S.won = true; talk(T.end, () => finish(true)); } }
+    if (S.exitOpen && !S.won) { const [x, z] = t2w(...L.exit); if (Math.hypot(S.p.x - x, S.p.z - z) < 2.6) { S.won = true; bank(); talk(T.end, () => finish(true)); } }
     if (S.pending > 0 && mode === 'play' && !dlg && !cine) levelUp();
   } else if (mode !== 'title') boss = S.foes.find(e => e.def.boss);
   if (mode !== 'title') { const op = cine ? '0' : '1'; if (H.hud._op !== op) { H.hud._op = op; H.hud.style.opacity = op; } hud(boss); if (mapTick++ % 3 === 0) minimap(); }
