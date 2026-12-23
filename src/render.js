@@ -54,7 +54,11 @@ export async function createView(canvas, world0, level0, onProgress) {
 
   // ── 載入 ──
   // 換模型時 ?v= 加一，免得瀏覽器拿快取的舊檔
-  const loader = new GLTFLoader(), lib = {}; let done = 0; const all = [...PEOPLE, ...THINGS];
+  const loader = new GLTFLoader(), lib = {}, all = [...PEOPLE, ...THINGS], rigs = {};
+  // 進度按下載量算：主角一個約 3.4 MB、人物約 1 MB、擺設幾十 KB
+  const parts = [...RIGGED.map(n => ['hero_' + n, 3.4]), ...all.map(n => [n, PEOPLE.includes(n) ? 1 : .03])], weight = Object.fromEntries(parts), sum = parts.reduce((a, p) => a + p[1], 0), got = {};
+  const tell = (n, k) => { got[n] = weight[n] * k; onProgress(Object.values(got).reduce((a, b) => a + b, 0) / sum); };
+  const load = n => loader.loadAsync(`assets/${n}.glb?v=8`, e => { if (e.lengthComputable) tell(n, Math.min(1, e.loaded / e.total)); });
   const tryName = new URLSearchParams(location.search).get('try'); // 捏人頁面的「在遊戲裡試」：用剛捏好的模型代替這個角色（'hero' 代替主角）
   const tryBuf = tryName && globalThis.caches ? await caches.open('x3d-try').then(c => c.match('try.glb')).then(r => r?.arrayBuffer()).catch(() => null) : null;
   let customHero = null;
@@ -65,10 +69,9 @@ export async function createView(canvas, world0, level0, onProgress) {
       if (lib.custom_hero.length) customHero = { name: lib.custom_hero[0].recipe?.name || '', bow: !!lib.custom_hero[0].bow };
     } catch {}
   }
-  await Promise.all(all.map(async n => { const g = await (n === tryName && tryBuf ? loader.parseAsync(tryBuf.slice(0), '') : loader.loadAsync(`assets/${n}.glb?v=8`)); g.scene.updateMatrixWorld(true); lib[n] = []; g.scene.traverse(o => { if (o.isMesh) lib[n].push({ name: o.name.replace(/[._]?\d*$/, ''), geo: o.geometry, pos: o.position.clone(), map: o.material.map, ...o.userData }); }); onProgress(++done / all.length); }));
+  await Promise.all([...all.map(async n => { const g = await (n === tryName && tryBuf ? loader.parseAsync(tryBuf.slice(0), '') : load(n)); g.scene.updateMatrixWorld(true); lib[n] = []; g.scene.traverse(o => { if (o.isMesh) lib[n].push({ name: o.name.replace(/[._]?\d*$/, ''), geo: o.geometry, pos: o.position.clone(), map: o.material.map, ...o.userData }); }); tell(n, 1); }),
+    ...RIGGED.map(async n => { const g = await load('hero_' + n); g.scene.updateMatrixWorld(true); rigs[n] = { src: g.scene, pool: [], n: 0 }; tell('hero_' + n, 1); })]);
   const geo = n => lib[n][0].geo;
-  const rigs = {};
-  await Promise.all(RIGGED.map(async n => { const g = await loader.loadAsync(`assets/hero_${n}.glb?v=8`); g.scene.updateMatrixWorld(true); rigs[n] = { src: g.scene, pool: [], n: 0 }; }));
 
   // ── 地面：權重圖 + 程序紋理 ──
   function detail(size, draw) { const c = document.createElement('canvas'); c.width = c.height = size; const x = c.getContext('2d'); draw(x, size); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; }
