@@ -113,7 +113,7 @@ export async function createView(canvas, world0, level0, onProgress) {
   const lamps = [0, 1, 2, 3].map(() => { const l = new THREE.PointLight('#ffb05c', 0, 13, 1.6); scene.add(l); return l; }); // 夜燈
 
   const SCENES = {
-    huashan(add, P, adj) {
+    huashan(add, adj) {
       const { w, I } = world;
     for (let y = 48; y < 118; y++) for (let x = 5; x < 98; x++) {
       const i = I(x, y), [X, Z] = t2w(x, y);
@@ -125,24 +125,15 @@ export async function createView(canvas, world0, level0, onProgress) {
       } else if (world.reach[i] && (world.g[i] === 2 || world.g[i] === 1)) for (let k = 0; k < (world.g[i] === 2 ? 2 : 1); k++) if (R() < .6) add('grass', M4(X + (R() - .5) * 2, 0, Z + (R() - .5) * 2, R() * TAU, .8 + R() * .8));
     }
     for (let y = 60; y < 84; y++) for (let x = 5; x < 66; x++) if (world.reach[I(x, y)] && world.g[I(x, y)] === 36) { const [X, Z] = t2w(x, y), r = R(); if (r < .1) add('grass', M4(X + R(), 0, Z + R(), R() * TAU, .6 + R() * .5)); else if (r < .15) add('rock', M4(X + R(), -.05, Z + R(), R() * TAU, .22 + R() * .2)); }
-    P('hall', 73, 64.6, 0); P('pavilion', 68, 61.7, 0); world.addCircle(...t2w(68, 61.7), .5); for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { const [x, z] = t2w(68, 61.7); world.addCircle(x + a, z + b, .2); }
-    P('gate', 28, 73.5, Math.PI / 2); gatePosts(28, 73.5);
-    for (const [a, b] of [[69, 68.1], [77, 68.1], [69, 75], [76.6, 75], [66.6, 72.4], [66.6, 74.7], [69.1, 84], [80, 84]]) P('stone_lamp', a, b, 0, .3);
-    P('dummy', 71, 82, .4, .25); P('dummy', 73.5, 83, 1.2, .25); P('dummy', 76, 81.8, 2, .25); P('rack', 72, 79.2, 0, .5); P('rack', 74, 79.2, 0, .5); for (const [a, b] of [[79.9, 77.1], [80.2, 77.6], [79.4, 77]]) P('jar', a, b, a, .3); P('jar', 69.3, 62.6, 0, .3); P('jar', 69.5, 62.1, 1, .3);
     },
-    hengshan(add, P, adj) {
+    hengshan(add, adj) {
       const { I, g } = world;
       for (let y = 46; y < 103; y++) for (let x = 18; x < 98; x++) if (g[I(x, y)] === 26) { const [X, Z] = t2w(x, y); if (R() < .75) add('pine' + (R() * 3 | 0), M4(X + R() - .5, 0, Z + R() - .5, R() * TAU, .8 + R() * .4, .85 + R() * .5)); }
       const { list, rest } = houses(g);
       for (const [x, y, side] of list) { const [X, Z] = t2w(x, y); add(R() < .34 ? 'inn' : 'house', M4(X, 0, Z, (side ? Math.PI / 2 : 0) + (R() < .5 ? Math.PI : 0), .97)); }
       for (const [x, y] of rest) { const [X, Z] = t2w(x, y), r = R(); if (r < .3) add('peach', M4(X, 0, Z, r * 20, .9 + R() * .3)); else if (r < .7) add('bush', M4(X, 0, Z, r * 20, .8 + R() * .5)); else if (r < .8) add('jar', M4(X, 0, Z, r * 9)); }
-      P('hall', 73, 67.3, 0); P('gate', 28, 73.5, Math.PI / 2); gatePosts(28, 73.5); P('basin', 73, 70.6, 0, .55);
-      for (const [a, b] of [[68, 69.5], [78, 69.5], [68, 78.5], [78, 78.5], [73, 80]]) P('table', a, b, a, .9);
-      for (const [a, b] of [[70, 69.2], [76, 69.2], [66, 82], [80, 82], [70.4, 85], [75.6, 85], [61, 71.6], [61, 76.4], [39, 65], [59, 65], [39, 83], [59, 83], [49, 74], [36, 69.7], [36, 77.4], [31.5, 57], [46, 57], [62, 57], [76, 57], [31.5, 91], [46, 91], [62, 91], [78, 91]]) P('lantern_post', a, b, a * 2.3, .22);
-      for (const [a, b, y] of [[43, 64.6, 0], [46, 64.6, 0], [53, 64.6, 0], [56, 64.6, 0], [38.7, 69, Math.PI / 2], [38.7, 80, Math.PI / 2], [59.4, 68, -Math.PI / 2], [59.4, 80, -Math.PI / 2], [43, 83.4, Math.PI], [54, 83.4, Math.PI], [56, 60.4, Math.PI], [68, 60.4, Math.PI], [40, 87.6, 0], [66, 87.6, 0]]) { P('stall', a, b, y); const [x, z] = t2w(a, b), c = Math.cos(y), s = Math.sin(y); for (const k of [-.8, 0, .8]) world.addCircle(x + c * k, z - s * k, .5); }
-      for (const [a, b] of [[52, 81], [52.6, 81.5], [53.2, 82]]) P('jar', a, b, a, .3);
     },
-    heimu(add, P, adj) {
+    heimu(add, adj) {
       const { I, reach } = world;
       for (let y = 38; y < 106; y++) for (let x = 16; x < 86; x++) {
         const [X, Z] = t2w(x, y); if (!reach[I(x, y)]) { if (adj(x, y) === 3 && R() < .1) add('cliff0', M4(X, -3 - R() * 4, Z, R() * TAU, 1.3)); continue; }
@@ -152,27 +143,19 @@ export async function createView(canvas, world0, level0, onProgress) {
           const ex = X + a, ez = Z + b; add('rail', M4(ex - (b ? 1 : 0), 0, ez + (a ? 1 : 0), yaw)); add('rail', M4(ex, 0, ez, yaw)); if ((x + y) % 2) add('rail_post', M4(ex - (b ? 1 : 0), 0, ez + (a ? 1 : 0)));
         }
       }
-      P('palace', 44.5, 43.2, 0); P('gate', 28.6, 73.5, Math.PI / 2, 0, 1.15); gatePosts(28.6, 73.5, 1.15); P('gate', 62, 74, Math.PI / 2, 0, 1.15); gatePosts(62, 74, 1.15);
-      for (const [a, b] of [[36, 66], [52, 66], [36, 82], [52, 82], [38, 48], [51, 48]]) P('pillar', a, b, 0, .75);
-      for (const [a, b] of [[44, 74], [66, 68], [66, 80], [80, 68], [80, 80], [32, 71], [32, 77], [41, 60.5], [47, 60.5], [41, 87.5], [47, 87.5], [36, 46], [54, 46], [38, 93], [52, 94]]) P('brazier', a, b, a, .6);
-      for (const [a, b] of [[69, 67], [77, 67], [39, 60.6], [49, 60.6], [41, 46.2], [48, 46.2], [37, 101], [45, 101.4], [57, 70], [57, 78]]) P('banner', a, b, 0, .25);
-      for (const [a, b] of [[65, 74 + 7.6], [81, 74.5], [35, 53], [55.5, 44], [53, 101.4], [30, 80], [58, 66]]) P('deadtree', a, b, a, .3, 1.2);
     },
   };
-  let gatePosts;
   function setLevel(world_, level_) {
     world = world_; level = level_; sd = 5;
     scene.remove(stage); stage.traverse(o => o.isInstancedMesh && o.dispose()); stage = new THREE.Group(); scene.add(stage); // 幾何與材質共用，只丟實例
     const { w, I, g } = world, L = {}, add = (n, m) => (L[n] ||= []).push(m), adj = (x, y) => { let d = 99; for (let b = -5; b <= 5; b++) for (let a = -5; a <= 5; a++) if (world.reach[I(x + a, y + b)]) d = Math.min(d, Math.max(Math.abs(a), Math.abs(b))); return d; };
-    const P = (n, tx, ty, yaw, r, s = 1) => { const [x, z] = t2w(tx, ty); add(n, M4(x, 0, z, yaw, s)); if (r) world.addCircle(x, z, r); };
-    gatePosts = (tx, ty, s = 1) => { const [x, z] = t2w(tx, ty); for (const d of [-3, -1.7, 1.7, 3]) world.addCircle(x, z + d * s, .4); };
+    for (const [n, tx, ty, yaw, , s = 1] of level.props) { const [x, z] = t2w(tx, ty); add(n, M4(x, 0, z, yaw, s)); }
     g.forEach((t, i) => wt.set([world.wall[i] || t === 37 || (t === 0 && world.reach[i]) || level.id === 'heimu' ? 255 : t === 1 ? 128 : 0, t === 50 ? 255 : 0, t === 36 ? 255 : 0, 255], i * 4)); wTex.needsUpdate = true;
     stoneTint.value.set(level.stone); hillM.color.set(level.hills); sea.visible = level.id === 'heimu';
     for (let y = 1; y < 127; y++) for (let x = 1; x < 127; x++) if (world.wall[I(x, y)]) { const [X, Z] = t2w(x, y), n = [[1, 0, 0], [-1, 0, Math.PI], [0, 1, -Math.PI / 2], [0, -1, Math.PI / 2]].filter(([a, b]) => world.wall[I(x + a, y + b)]); n.forEach(d => add('wall', M4(X, 0, Z, d[2]))); if (n.length !== 2 || (n[0][0] === 0) !== (n[1][0] === 0)) add('post', M4(X, 0, Z)); }
-    SCENES[level.id](add, P, adj);
+    SCENES[level.id](add, adj);
     for (const n in L) inst(n, L[n], n !== 'grass');
-    { const [x, z] = t2w(...level.chest); chest.position.set(x, 0, z); world.addCircle(x, z, .45); }
-    for (const k in level.npcs) { const [x, z] = t2w(...level.npcs[k]); world.addCircle(x, z, .35); }
+    { const [x, z] = t2w(...level.chest); chest.position.set(x, 0, z); }
     lamps.forEach((l, i) => { const lp = level.lamps[i]; l.visible = !!lp; if (lp) { const [x, z] = t2w(lp[0], lp[1]); l.position.set(x, lp[2], z); } });
     DAY = [...level.day, [1e9, ...level.day.at(-1).slice(1)]].map(r => r.map((v, i) => typeof v === 'string' ? C(v) : v));
   }

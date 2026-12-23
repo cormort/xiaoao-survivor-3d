@@ -45,9 +45,11 @@ function interact() {
 }
 
 // ── 輸入 ────────────────────────────────────────────────────────────
+// 看實體鍵位，開著注音等輸入法也能操作；沒有 code 的鍵盤才看字元
+const keyOf = ({ code: c, key }) => /^Key[A-Z]$/.test(c) ? c[3].toLowerCase() : /^(Digit|Numpad)\d$/.test(c) ? c.at(-1) : c === 'Space' ? ' ' : key.toLowerCase();
 const keys = {}; let wantDash = false, wantUlt = false, stick = null;
 addEventListener('keydown', e => {
-  unlock(); const k = e.key.toLowerCase(); if (e.target.tagName === 'INPUT') return; if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k) && mode !== 'title') e.preventDefault();
+  unlock(); const k = keyOf(e); if (e.target.tagName === 'INPUT') return; if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k) && mode !== 'title') e.preventDefault();
   if (e.repeat) return; keys[k] = true;
   if (dlg) { if (k === ' ' || k === 'enter' || k === 'f') { e.preventDefault(); nextLine(); } if (k === 'escape') skipDlg(); $('#dlg .opts').children[+k - 1]?.click(); return; }
   if (cine) { if (k === ' ' || k === 'escape') cine.t = 9; return; }
@@ -56,7 +58,7 @@ addEventListener('keydown', e => {
   if (mode !== 'play') return;
   if (k === ' ' || k === 'shift') wantDash = true; if (k === 'e' || k === 'q') wantUlt = true; if (k === 'f') interact(); if (k === 'escape' || k === 'p') pause();
 });
-addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
+addEventListener('keyup', e => keys[keyOf(e)] = false);
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; if (mode === 'play' && !dlg && !cine && !window.__x3d?.noblur) pause(); });
 addEventListener('contextmenu', e => e.preventDefault());
 $('#gl').addEventListener('pointerdown', e => { unlock(); if (cine) return void (cine.t = 9); if (e.pointerType === 'mouse' || mode !== 'play' || dlg || stick) return; stick = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 }; const s = $('#stick'); s.hidden = false; s.style.left = e.clientX + 'px'; s.style.top = e.clientY + 'px'; s.firstChild.style.transform = ''; });

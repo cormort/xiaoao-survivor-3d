@@ -52,6 +52,11 @@ export const FOES = {
 
 // ── 世界：碰撞與流場 ────────────────────────────────────────────────
 const isWall = t => (t >= 7 && t <= 24) || (t >= 27 && t <= 33);
+const SHAPES = {
+  gate: (yaw, s) => [-3, -1.7, 1.7, 3].map(d => [0, d * s, .4]),
+  pavilion: () => [[0, 0, .5], [1, 1, .2], [1, -1, .2], [-1, 1, .2], [-1, -1, .2]],
+  stall: yaw => [-.8, 0, .8].map(k => [Math.cos(yaw) * k, -Math.sin(yaw) * k, .5]),
+};
 export function makeWorld(map) {
   const { w, h } = map, g = map.grid.slice(), I = (x, y) => y * w + x;
   const solid = new Uint8Array(w * h), wall = new Uint8Array(w * h), reach = new Uint8Array(w * h);
@@ -85,6 +90,13 @@ export function makeWorld(map) {
     const c = [x, z, r], x0 = Math.max(0, w2t(x - r) + OX), x1 = Math.min(w - 1, w2t(x + r) + OX), y0 = Math.max(0, w2t(z - r) + OY), y1 = Math.min(h - 1, w2t(z + r) + OY);
     for (let y = y0; y <= y1; y++) for (let gx = x0; gx <= x1; gx++) circles[I(gx, y)].push(c);
   };
+  // 擺設、寶箱、同門的碰撞圓：props 的第五欄是半徑，形狀特別的列在 SHAPES（相對位置與半徑）
+  for (const [n, tx, ty, yaw, r, s = 1] of map.props || []) {
+    const [x, z] = t2w(tx, ty);
+    if (SHAPES[n]) for (const [a, b, q] of SHAPES[n](yaw, s)) addCircle(x + a, z + b, q); else if (r) addCircle(x, z, r);
+  }
+  if (map.chest) addCircle(...t2w(...map.chest), .45);
+  for (const k in map.npcs) addCircle(...t2w(...map.npcs[k]), .35);
   function collide(p, r) {
     let hit = false;
     const r2 = r * r, tx = w2t(p.x) + OX, ty = w2t(p.z) + OY;
@@ -313,9 +325,13 @@ export function createSim({ world, hero = 'linghu', meta = {}, rng = Math.random
       if (A.k === 'melee') { e.yaw = aim(e); if (A.t > .38 && !A.hit) { A.hit = true; e.atk = 1; if (d < 1.15 + e.r + .35) hurtPlayer(e.dmg, e); } if (A.t > .75) { e.act = null; e.cd = .5; } }
       else if (A.k === 'lunge' || A.k === 'lunge3') {
         if (A.k === 'lunge3' && !A.from) startLunge(e, 8.5, .85, 1.5);
-        if (A.t > A.delay) { const v = B ? 24 : 15, s = v * dt; e.atk = 1; e.x += Math.sin(A.a) * s; e.z += Math.cos(A.a) * s; A.done = (A.done || 0) + s;
-          if (!A.hit && hyp(P.x - e.x, P.z - e.z) < e.r + .85) { A.hit = true; hurtPlayer(e.dmg * 1.2, e); }
-          const wall = world.collide(e, e.r); if (A.done >= A.len || (wall && A.done > 1.5)) { if (A.k === 'lunge3' && --A.left > 0) { A.done = 0; startLunge(e, 8.5, .72, 1.5); } else { e.act = null; e.cd = B ? 1.7 : rnd(3, 5); } } }
+        if (A.t > A.delay) { const v = B ? 24 : 15, n = Math.ceil(v * dt / .25), s = v * dt / n; let stop = false; e.atk = 1;
+          for (let i = 0; i < n && !stop; i++) { // 分段前進，低幀率才不會一步跨過牆
+            e.x += Math.sin(A.a) * s; e.z += Math.cos(A.a) * s; A.done = (A.done || 0) + s;
+            if (!A.hit && hyp(P.x - e.x, P.z - e.z) < e.r + .85) { A.hit = true; hurtPlayer(e.dmg * 1.2, e); }
+            const wall = world.collide(e, e.r); stop = A.done >= A.len || (wall && A.done > 1.5);
+          }
+          if (stop) { if (A.k === 'lunge3' && --A.left > 0) { A.done = 0; startLunge(e, 8.5, .72, 1.5); } else { e.act = null; e.cd = B ? 1.7 : rnd(3, 5); } } }
       } else if (A.k === 'slam') { if (A.t > 1) { e.atk = 1; e.act = null; e.cd = 1.2; } }
       else if (A.k === 'shoot') { e.yaw = aim(e); if (A.t > .5 && !A.hit) { A.hit = true; e.atk = 1; for (const o of e.elite ? [-.25, 0, .25] : [0]) dart(e.x, e.z, aim(e) + o, 8.5, e.dmg); ev('dart'); } if (A.t > .8) { e.act = null; e.cd = rnd(2, 3.2); } }
       else if (A.k === 'blink3') { // 瞬身到主角身旁落針
@@ -332,7 +348,7 @@ export function createSim({ world, hero = 'linghu', meta = {}, rng = Math.random
       const meleeR = .75 + e.r;
       if (e.type === 'archer') { if (d < 10 && e.cd <= 0 && e.see) { e.act = { k: 'shoot', t: 0 }; return; } }
       else if (e.type === 'green' && e.cd <= 0 && d > 3 && d < 6.5 && e.see) { e.act = { k: 'lunge', t: 0 }; startLunge(e, 6.5, .65, 1); return; }
-      else if (e.type === 'gray' && d < 2.4 && e.cd <= 0) { e.act = { k: 'slam', t: 0 }; tele({ kind: 'circle', x: e.x + dx / d * 1.1, z: e.z + dz / d * 1.1, r: 2.1 * (e.elite ? 1.3 : 1), delay: .95, dmg: e.dmg }); return; }
+      else if (e.type === 'gray' && d < 2.4 && e.cd <= 0) { e.act = { k: 'slam', t: 0 }; tele({ kind: 'circle', x: e.x + dx / d * 1.1, z: e.z + dz / d * 1.1, r: 2.1 * (e.elite ? 1.3 : 1), delay: .95, dmg: e.dmg, own2: e }); return; }
       if (e.type !== 'archer' && e.type !== 'gray' && d < meleeR + .25 && e.cd <= (e.type === 'green' ? 9 : 0)) { e.act = { k: 'melee', t: 0 }; return; }
       // 移動：看得到直走，看不到走流場
       if ((e.seeT -= dt) <= 0) { e.seeT = .25 + rnd(.1); e.see = d < 24 && world.los(e.x, e.z, P.x, P.z); }
