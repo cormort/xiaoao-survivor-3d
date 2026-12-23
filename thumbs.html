@@ -9,7 +9,7 @@ import { GLTFLoader } from './vendor/jsm/loaders/GLTFLoader.js';
 import { NAMES, WEAPONS, assemble, clean, paintRegion, readPart } from './src/maker.js';
 const names = Object.keys(NAMES), P = {}, loader = new GLTFLoader();
 await Promise.all(names.map(async n => {
-  P[n] = readPart(await loader.loadAsync(`parts/${n}.glb`));
+  P[n] = readPart(await loader.loadAsync(`parts/${n}.glb`), n);
 }));
 const R = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true }); R.setClearAlpha(0);
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(20, 1, .1, 20), key = new THREE.DirectionalLight('#fff2dc', 2), rim = new THREE.DirectionalLight('#cfe0ff', 1.2);

@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from './../vendor/jsm/loaders/GLTFLoader.js';
 import { bendPatch, bendUniforms } from './bend.js';
 import { showFail } from './fail.js';
+import { FACE, FACE_KEYS, FACE_SETS, landmarks, refine, warp } from './face.js';
 
 export const NAMES = {
   linghu: '令狐沖', yingying: '任盈盈', dongfang: '東方不敗',
@@ -39,7 +40,7 @@ const SWATCHES = {
   cloth: ['#dcd6c8', '#222630', '#8d2622', '#2b5848', '#29446e', '#6e4c2d', '#b88b3a', '#55366b', '#4d6b53', '#a64d36'],
   acc: ['#d0a650', '#c8ced8', '#b8322a', '#4ea885', '#344c7a', '#23242c', '#9b64b8'],
 };
-const fresh = () => ({ name: '', head: 'linghu', body: 'boss_fei', weapon: 'sword', blade: 'steel', h: 1, fat: 1, sh: 1, hs: 1, fw: 1, ws: 1, col: {} });
+const fresh = () => ({ name: '', head: 'linghu', body: 'boss_fei', weapon: 'sword', blade: 'steel', h: 1, fat: 1, sh: 1, hs: 1, fw: 1, ws: 1, f: {}, col: {} });
 const $ = s => document.querySelector(s), clamp = (x, a, b) => Math.min(b, Math.max(a, x)), ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const hex = c => '#' + c.map(v => Math.round(clamp(v, 0, 1) * 255).toString(16).padStart(2, '0')).join(''), rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
 const handsOf = w => w === 'none' ? [] : (w === 'dual' || w === 'daggers') ? [1, -1] : w === 'bow' ? [1] : [-1];
@@ -54,6 +55,7 @@ export function clean(o) {
   if (Object.hasOwn(WEAPONS, o.weapon)) r.weapon = o.weapon;
   if (Object.hasOwn(BLADES, o.blade)) r.blade = o.blade;
   for (const k in SHAPE) if (Number.isFinite(o[k])) r[k] = clamp(o[k], SHAPE[k][1], SHAPE[k][2]);
+  for (const k of FACE_KEYS) if (Number.isFinite(o.f?.[k]) && o.f[k]) r.f[k] = clamp(o.f[k], -1, 1);
   for (const k in o.col || {}) if (/^(hair|skin|blade|acc\d|cloth\d)$/.test(k) && /^#[0-9a-f]{6}$/i.test(o.col[k])) r.col[k] = o.col[k].toLowerCase();
   return r;
 }
@@ -284,13 +286,14 @@ function computeNormals(pos, index, smoothVerts, smoothIdxLen, weld, out) {
 
 // 讀一個零件檔，順便量脖子的輪廓、修手上的黑斑
 const LINER = 14; // 頭的最後 28 個頂點是脖子內襯（split_part.py）：下圈 14、上圈 14
-export function readPart(g) {
+export function readPart(g, name) {
   const p = {};
   g.scene.traverse(o => {
     if (!o.isMesh) return;
     const a = o.geometry.attributes; p.ex = o.userData; p.img = o.material.map.image;
     p[o.name] = { pos: a.position.array, uv: a.uv.array, bend: a._bend.array, soft: a._soft.array, fist: a._fist?.array, index: o.geometry.index.array };
   });
+  p.mark = landmarks(name, p.head, p.ex.eye); refine(p.head, p.mark, LINER * 2);
   const [nx, ny, nz] = p.ex.neck, ray = new THREE.Raycaster(), from = new THREE.Vector3(), dir = new THREE.Vector3();
   const around = (part, count, heights) => { // 從外面往脖子中心打，量每個方向的半徑
     const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.BufferAttribute(part.pos, 3)); q.setIndex(new THREE.BufferAttribute(part.index.slice(0, count), 1));
@@ -355,11 +358,12 @@ export function assemble(P, r, reuse = null) {
     const mx = px + (X - px) * q + dx, my = py + (y - py) * q, mz = -az + (z + az) * q;
     p[i * 3] = s * (tx + (mx - tx) * a); p[i * 3 + 1] = y + (my - y) * a; p[i * 3 + 2] = tz + (mz - tz) * a;
   }
+  const push = warp(r.f, H.mark, hn), q = [0, 0, 0];
   for (let i = 0; i < hVerts; i++) {
-    const o = (bVerts + i) * 3;
-    p[o] = (h.pos[i * 3] - hn[0]) * r.hs * r.fw + bn[0];
-    p[o + 1] = (h.pos[i * 3 + 1] - hn[1]) * r.hs + bn[1];
-    p[o + 2] = (h.pos[i * 3 + 2] - hn[2]) * r.hs + bn[2];
+    const o = (bVerts + i) * 3; q[0] = h.pos[i * 3]; q[1] = h.pos[i * 3 + 1]; q[2] = h.pos[i * 3 + 2]; push?.(q[0], q[1], q[2], q);
+    p[o] = (q[0] - hn[0]) * r.hs * r.fw + bn[0];
+    p[o + 1] = (q[1] - hn[1]) * r.hs + bn[1];
+    p[o + 2] = (q[2] - hn[2]) * r.hs + bn[2];
   }
   for (let i = 0; i < LINER; i++) { // 內襯撐到剛好貼著領口和下巴的內側，接縫才不會凹一圈
     const a = i / LINER * Math.PI * 2, o = (bVerts + hVerts - LINER * 2 + i) * 3, u = o + LINER * 3;
@@ -425,7 +429,7 @@ async function main() {
     if (P[n]) return Promise.resolve(P[n]);
     if (inflight[n]) return inflight[n];
     return inflight[n] = loader.loadAsync(`parts/${n}.glb`).then(g => {
-      P[n] = readPart(g); delete inflight[n]; return P[n];
+      P[n] = readPart(g, n); delete inflight[n]; return P[n];
     }).catch(() => { delete inflight[n]; return null; });
   }
 
@@ -563,7 +567,7 @@ async function main() {
     if (cam.userData.w !== w - side || cam.userData.h !== vh) {
       renderer.setSize(w - side, vh); cam.aspect = (w - side) / vh; cam.userData.w = w - side; cam.userData.h = vh; cam.updateProjectionMatrix(); paintSky();
     }
-    const near = clamp((zoom - 1) / .9, 0, 1), d = 5.7 * Math.max(1, r.h * .95) / zoom, y = (.98 + (1.62 - .98) * near) * r.h; // 拉近時鏡頭移到臉
+    const near = clamp((zoom - 1) / .9, 0, 1), d = 5.7 * Math.max(1, r.h * .95) / zoom, y = (.98 + (1.62 - .98) * near + .15 * clamp((zoom - 2.5) / .9, 0, 1)) * r.h; // 拉近時鏡頭移到臉
     cam.position.set(0, Math.max(.12, y + Math.sin(pitch) * d), Math.cos(pitch) * d); cam.lookAt(0, y, 0); body.rotation.y = -yaw;
     renderer.render(scene, cam);
   }
@@ -647,13 +651,33 @@ async function main() {
     cancelAnimationFrame(timer);
     timer = requestAnimationFrame(() => { const m = pendingMode, f = pendingFast; pendingMode = null; rebuild(m, f); });
   }
-  $('#shape').replaceChildren(...Object.entries(SHAPE).map(([k, [t, lo, hi]]) => {
+  const shapeRow = ([k, [t, lo, hi]]) => {
     const l = document.createElement('label'), i = document.createElement('input'), o = document.createElement('output');
     Object.assign(i, { type: 'range', id: 's_' + k, min: lo, max: hi, step: .01 }); o.id = 'o_' + k;
     i.oninput = () => { r[k] = +i.value; o.textContent = Math.round(r[k] * 100) + '%'; scheduleRebuild(k === 'h' ? 'scale' : 'shape'); };
     i.onchange = () => pushHist();
     l.append(t, i, o); return l;
-  }));
+  }, ONFACE = ['hs', 'fw'];
+  $('#shape').replaceChildren(...Object.entries(SHAPE).filter(([k]) => !ONFACE.includes(k)).map(shapeRow));
+
+  // ── 捏臉 ──
+  const mk = (t, o = {}, ...c) => { const e = Object.assign(document.createElement(t), o); e.append(...c); return e; };
+  const faceText = v => v ? (v > 0 ? '+' : '−') + Math.round(Math.abs(v) * 100) : '原樣';
+  function faceRow([k, [t, lo, hi]]) {
+    const i = mk('input', { type: 'range', id: 'f_' + k, min: -1, max: 1, step: .05, ariaLabel: `${t}，左${lo}右${hi}` }), o = mk('output', { id: 'fo_' + k });
+    i.oninput = () => { const v = +i.value; if (v) r.f[k] = v; else delete r.f[k]; o.textContent = faceText(v); scheduleRebuild('shape'); syncFaceSets(); };
+    i.onchange = () => pushHist(); i.ondblclick = () => { i.value = 0; i.oninput(); pushHist(); };
+    return mk('label', {}, t, mk('small', { textContent: lo }), i, mk('small', { textContent: hi }), o);
+  }
+  $('#faceSets').replaceChildren(...Object.entries(FACE_SETS).map(([t, f]) => mk('button', { type: 'button', textContent: t, onclick: () => apply({ f: { ...f } }, 'shape') })));
+  $('#faceParts').replaceChildren(...Object.keys(FACE).map(t => mk('button', { type: 'button', textContent: t, onclick: () => showFace(t) })));
+  $('#faceRows').replaceChildren(...Object.entries(FACE).map(([t, g]) => { const d = mk('div', { className: 'rows' }, ...(t === '臉型' ? ONFACE.map(k => shapeRow([k, SHAPE[k]])) : []), ...Object.entries(g).map(faceRow)); d.dataset.g = t; return d; }));
+  function showFace(t) { for (const b of $('#faceParts').children) b.setAttribute('aria-pressed', b.textContent === t); for (const d of $('#faceRows').children) d.hidden = d.dataset.g !== t; }
+  const sameFace = (a, b) => FACE_KEYS.every(k => (a[k] || 0) === (b[k] || 0));
+  function syncFaceSets() { for (const b of $('#faceSets').children) b.setAttribute('aria-pressed', sameFace(r.f, FACE_SETS[b.textContent])); }
+  const randomFace = k => Object.fromEntries(FACE_KEYS.map(n => [n, Math.round((Math.random() + Math.random() - 1) * k * 20) / 20]).filter(([, v]) => v));
+  $('#faceDice').onclick = () => apply({ f: randomFace(.9) }, 'shape');
+  showFace('臉型');
 
   // 色票與色盤
   const colLabel = k => ({ hair: '頭髮', skin: '膚色' })[k] || (() => { const g = k.replace(/\d/, ''), same = Object.keys(palette(P, r)).filter(q => q.startsWith(g)); return (g === 'acc' ? '頭飾' : '衣服') + (same.length > 1 ? '一二三四五六七八'[same.indexOf(k)] : ''); })();
@@ -698,6 +722,7 @@ async function main() {
     for (const [k, b] of Object.entries(weapBtns)) b.setAttribute('aria-pressed', r.weapon === k);
     $('#bladeBox').hidden = !hasBlade(r.weapon);
     syncBladeBtns();
+    for (const k of FACE_KEYS) { $('#f_' + k).value = r.f[k] || 0; $('#fo_' + k).textContent = faceText(r.f[k] || 0); } syncFaceSets();
     for (const k in SHAPE) { $('#s_' + k).value = r[k]; $('#o_' + k).textContent = Math.round(r[k] * 100) + '%'; }
     syncCols();
   }
@@ -750,7 +775,7 @@ async function main() {
     catch { say('網址已更新，直接複製瀏覽器網址列即可分享。'); }
   };
   $('#reset').onclick = () => {
-    const next = { col: {} };
+    const next = { col: {}, f: {} };
     for (const k in SHAPE) next[k] = 1;
     next.h = TALL[r.body] || 1;
     apply(next, 'full');
@@ -759,7 +784,7 @@ async function main() {
     const pick = a => a[Math.random() * a.length | 0], rnd = (a, b) => +(a + Math.random() * (b - a)).toFixed(2);
     const n = clean({
       name: r.name, head: pick(allNames), body: pick(allNames), weapon: pick(Object.keys(WEAPONS)), blade: pick(Object.keys(BLADES)),
-      h: rnd(.9, 1.1), fat: rnd(.9, 1.2), sh: rnd(.92, 1.12), hs: rnd(.95, 1.15), fw: rnd(.95, 1.06), ws: rnd(.9, 1.15),
+      h: rnd(.9, 1.1), fat: rnd(.9, 1.2), sh: rnd(.92, 1.12), hs: rnd(.95, 1.15), fw: rnd(.95, 1.06), ws: rnd(.9, 1.15), f: randomFace(.6),
     });
     n.h = clamp(+(n.h * (TALL[n.body] || 1)).toFixed(2), SHAPE.h[1], SHAPE.h[2]);
     const me = ++picked, ok = await Promise.all([loadPart(n.head), loadPart(n.body)]); if (me !== picked) return; if (!ok[0] || !ok[1]) return say('零件載入失敗，請檢查網路再試一次。');
@@ -811,7 +836,10 @@ async function main() {
   };
 
   // 書籤分頁
+  let backView = null;
   const showTab = t => {
+    if (t === 'face' && !backView) { backView = [yaw, pitch, zoom]; [yaw, pitch, zoom] = [.25, .02, 3.4]; } else if (t !== 'face' && backView) { [yaw, pitch, zoom] = backView; backView = null; } // 捏臉時湊近看，離開就回到原本的距離
+    $('#face').setAttribute('aria-pressed', zoom > 1.4);
     document.querySelectorAll('#tabs [data-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === t));
     document.querySelectorAll('.pane').forEach(p => p.hidden = p.dataset.pane !== t); $('#partFilter').hidden = t !== 'head' && t !== 'body';
   };
@@ -858,6 +886,16 @@ async function main() {
       pinchDist = dist; $('#face').setAttribute('aria-pressed', zoom > 1.4);
     }
   };
+  // 點臉上的五官，直接跳到那一組滑桿
+  let tap = null; const tv = new THREE.Vector3();
+  gl.addEventListener('pointerdown', e => tap = ptrs.size === 1 ? [e.clientX, e.clientY] : null);
+  gl.addEventListener('pointerup', e => {
+    if (!tap || zoom < 1.4 || Math.hypot(e.clientX - tap[0], e.clientY - tap[1]) > 6) return;
+    const m = P[r.head].mark, bn = P[r.body].ex.neck, hn = P[r.head].ex.neck, box = gl.getBoundingClientRect(); let best = null, bd = 1e9; const unit = [];
+    const at = (x, y, z) => { tv.set((x - hn[0]) * r.hs * r.fw + bn[0], (y - hn[1]) * r.hs + bn[1], (z - hn[2]) * r.hs + bn[2]); tv.y = (tv.y - 1.62) * 1.14 + 1.62; tv.x *= 1.14; tv.z *= 1.14; tv.multiplyScalar(r.h).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -yaw).project(cam); return [box.left + (tv.x + 1) / 2 * box.width, box.top + (1 - tv.y) / 2 * box.height]; };
+    for (const [t, x, y, z] of [['眼', m.ex, m.ey, -.03], ['眼', -m.ex, m.ey, -.03], ['眉', m.ex, m.by + .004, -.03], ['眉', -m.ex, m.by + .004, -.03], ['鼻', 0, m.ny + .01, 0], ['口', 0, m.my, -.01], ['臉型', 0, m.cy, -.02], ['臉型', .085, m.my, -.06], ['臉型', -.085, m.my, -.06]]) { const [a, b] = at(x, y, m.tip + z), d = Math.hypot(a - e.clientX, b - e.clientY); if (d < bd) { bd = d; best = t; } unit.push(b); }
+    if (bd < Math.max(26, Math.abs(unit[0] - unit[5]) * .45)) { showTab('face'); showFace(best); }
+  });
   const endPtr = e => { ptrs.delete(e.pointerId); if (ptrs.size < 2) pinchDist = 0; };
   gl.onpointerup = gl.onpointercancel = endPtr;
   gl.onwheel = e => { zoom = clamp(zoom * Math.exp(-e.deltaY * .0015), .8, 3.6); $('#face').setAttribute('aria-pressed', zoom > 1.4); e.preventDefault(); };

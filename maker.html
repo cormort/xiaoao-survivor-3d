@@ -58,11 +58,18 @@ canvas#gl:active { cursor: grabbing; }
 #blade input { padding: 0; appearance: none; -webkit-appearance: none; overflow: hidden; cursor: pointer; } #blade input::-webkit-color-swatch-wrapper { padding: 0; } #blade input::-webkit-color-swatch { border: 0; } #blade input::-moz-color-swatch { border: 0; }
 #panel #blade [aria-pressed=true], #blade label.on { color: var(--zhu); border: 1px solid var(--zhu); background: #f8f1df; }
 
-#shape { display: grid; gap: 20px; padding-top: 10px; }
-#shape label { display: grid; grid-template-columns: 3.4em 1fr 3.2em; gap: 12px; align-items: center; font-size: 17px; }
-#shape output { text-align: right; font-variant-numeric: tabular-nums; color: var(--faint); }
-#shape input { appearance: none; -webkit-appearance: none; width: 100%; height: 26px; background: linear-gradient(var(--faint), var(--faint)) center / 100% 2px no-repeat; touch-action: pan-y; cursor: pointer; }
-#shape input::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 26px; border-radius: 3px; background: var(--zhu); border: 1px solid #6d1811; } #shape input::-moz-range-thumb { width: 14px; height: 26px; border-radius: 3px; background: var(--zhu); border: 1px solid #6d1811; }
+#faceSets { display: flex; flex-wrap: wrap; gap: 6px; } #panel #faceSets button { padding: .2em .7em; } #panel #faceSets [aria-pressed=true] { color: var(--zhu); border-color: var(--zhu); background: #f8f1df; }
+#faceBar { justify-content: space-between; margin: 16px 0 14px; padding-bottom: 10px; border-bottom: 1px solid var(--line); } #faceParts { display: flex; gap: 2px; } #panel #faceParts button { border-color: transparent; font-size: 19px; padding: .1em .6em; } #panel #faceParts [aria-pressed=true] { background: var(--sheet2); border-color: var(--line); color: var(--zhu); }
+.hint { margin-top: 20px; font-size: 14px; color: var(--faint); }
+#shape, .rows { display: grid; gap: 20px; padding-top: 10px; }
+#shape label, #faceRows label { display: grid; grid-template-columns: 3.4em 1fr 3.2em; gap: 12px; align-items: center; font-size: 17px; }
+#shape output, #faceRows output { text-align: right; font-variant-numeric: tabular-nums; color: var(--faint); }
+#shape input, #faceRows input { appearance: none; -webkit-appearance: none; width: 100%; height: 26px; background: linear-gradient(var(--faint), var(--faint)) center / 100% 2px no-repeat; touch-action: pan-y; cursor: pointer; }
+#shape input::-webkit-slider-thumb, #faceRows input::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 26px; border-radius: 3px; background: var(--zhu); border: 1px solid #6d1811; } #shape input::-moz-range-thumb, #faceRows input::-moz-range-thumb { width: 14px; height: 26px; border-radius: 3px; background: var(--zhu); border: 1px solid #6d1811; }
+
+#faceRows label { grid-template-columns: 3.4em 1.1em 1fr 1.1em 2.8em; gap: 8px; } #faceRows small { color: var(--faint); font-size: 15px; text-align: center; } #faceRows input { background: linear-gradient(var(--faint), var(--faint)) center / 1.5px 12px no-repeat, linear-gradient(var(--faint), var(--faint)) center / 100% 2px no-repeat; }
+
+#faceRows input:first-child { grid-column: 2 / 5; background: linear-gradient(var(--faint), var(--faint)) center / 100% 2px no-repeat; }
 
 #cols { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px 10px; padding-top: 4px; }
 .col-cell { position: relative; display: grid; justify-items: center; gap: 3px; font-size: 15px; }
@@ -87,6 +94,7 @@ canvas#gl:active { cursor: grabbing; }
   #panel { inset: 46% 0 0 0; width: auto; background: linear-gradient(#cdbd98, var(--sheet) 18px); box-shadow: 0 -8px 26px rgba(10, 10, 20, .4); }
   #tabs { right: 0; left: 0; top: auto; bottom: 100%; display: flex; gap: 3px; padding: 0 8px; }
   #panel #tabs button { writing-mode: horizontal-tb; flex: 1; letter-spacing: 0; font-size: 16px; padding: .55em 0; border-radius: 5px 5px 0 0; } #panel #tabs button[aria-selected=true] { padding: .55em 0; }
+  #faceBar { margin: 10px 0 6px; padding-bottom: 6px; } .rows { gap: 12px; padding-top: 6px; } .hint { margin-top: 12px; }
   .top { padding: 10px 14px 8px; } #name { font-size: 24px; } .pane { padding: 4px 14px 14px; } #partFilter { padding: 0 14px 6px; } .foot { padding: 8px 14px max(10px, env(safe-area-inset-bottom)); }
 }
 </style>
@@ -99,7 +107,7 @@ canvas#gl:active { cursor: grabbing; }
   <div id="stageTools"><button id="face" aria-pressed="false">看臉</button><button id="spin" aria-pressed="false">自轉</button><button id="night" aria-pressed="false">月夜</button><button id="camReset">正面</button><button id="snap" title="把畫面存成 PNG">拍照</button></div>
 </div>
 <main id="panel">
-  <div id="tabs" role="tablist"><button role="tab" data-tab="head">頭臉</button><button role="tab" data-tab="body">衣裝</button><button role="tab" data-tab="arms">兵器</button><button role="tab" data-tab="build">體型</button><button role="tab" data-tab="color">顏色</button><button role="tab" data-tab="file">存檔</button></div>
+  <div id="tabs" role="tablist"><button role="tab" data-tab="head">頭臉</button><button role="tab" data-tab="face">捏臉</button><button role="tab" data-tab="body">衣裝</button><button role="tab" data-tab="arms">兵器</button><button role="tab" data-tab="build">體型</button><button role="tab" data-tab="color">顏色</button><button role="tab" data-tab="file">存檔</button></div>
   <div class="top">
     <input id="name" maxlength="24" placeholder="取個名字" aria-label="名字">
     <button id="undo" disabled title="撤銷 (Ctrl+Z)" aria-label="撤銷">↶</button><button id="redo" disabled title="重做 (Ctrl+Shift+Z)" aria-label="重做">↷</button>
@@ -109,6 +117,7 @@ canvas#gl:active { cursor: grabbing; }
     <label title="點頭或衣裝時，兩樣一起換成同一個人"><input type="checkbox" id="syncSet">整套換</label>
   </div>
   <section class="pane" data-pane="head"><div id="head" class="grid"></div></section>
+  <section class="pane" data-pane="face"><div id="faceSets"></div><div class="line" id="faceBar"><div id="faceParts"></div><button id="faceDice" title="只換五官，頭和衣服不動">隨機臉</button></div><div id="faceRows"></div><p class="hint">點畫面上的五官可以直接切換；滑桿點兩下回到原樣。</p></section>
   <section class="pane" data-pane="body"><div id="body" class="grid"></div></section>
   <section class="pane" data-pane="arms"><div id="weapon" class="grid"></div><div id="bladeBox"><h2>刃色</h2><div id="blade"></div></div></section>
   <section class="pane" data-pane="build"><div id="shape"></div></section>
@@ -119,7 +128,7 @@ canvas#gl:active { cursor: grabbing; }
     <h2>模型檔</h2><div class="line"><button id="save">輸出模型</button><label class="b">打開做過的人物<input type="file" id="open" accept=".glb"></label></div>
     <h2>代替遊戲裡的人</h2><div class="line"><select id="slot" aria-label="代替遊戲裡的誰"></select><button id="try">在新分頁試</button></div>
   </section>
-  <div class="foot"><p id="msg" role="status"></p><div class="line"><button id="dice">隨機</button><button id="reset" title="體型和顏色回到原樣">還原</button><button id="play">帶進遊戲</button></div></div>
+  <div class="foot"><p id="msg" role="status"></p><div class="line"><button id="dice">隨機</button><button id="reset" title="五官、體型和顏色回到原樣">還原</button><button id="play">帶進遊戲</button></div></div>
 </main>
 <div id="dropHint" hidden>放開就會打開這個人物</div>
 <div id="load"><span>備料中</span><div><i></i></div></div>
